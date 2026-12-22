@@ -1,14 +1,24 @@
 package com.shiel.campaignapi.dto;
 
+import java.util.List;
+
+import com.shiel.campaignapi.entity.Role;
+import com.shiel.campaignapi.entity.User;
+
 public class SignupUserDto {
-	private String userId;
+	private Integer userId;
 	private String fullName;
 	private String place;
+	private Integer countryId;
+	private CountryDto country;
 	private String phone;
-	private int age;
+	private Integer  age;
 	private String gender;
 	private String email;
 	private String password;
+	private List<Role> roles;
+	private Long roleId;
+	private User.UserStatus status;
 
 	public String getEmail() {
 		return email;
@@ -37,11 +47,11 @@ public class SignupUserDto {
 		return this;
 	}
 
-	public String getUserId() {
+	public Integer getUserId() {
 		return userId;
 	}
 
-	public void setUserId(String userId) {
+	public void setUserId(Integer userId) {
 		this.userId = userId;
 	}
 
@@ -51,6 +61,22 @@ public class SignupUserDto {
 
 	public void setPlace(String place) {
 		this.place = place;
+	}	
+
+	public Integer getCountryId() {
+		return countryId;
+	}
+
+	public void setCountryId(Integer countryId) {
+		this.countryId = countryId;
+	}
+
+	public CountryDto getCountry() {
+		return country;
+	}
+
+	public void setCountry(CountryDto country) {
+		this.country = country;
 	}
 
 	public String getPhone() {
@@ -61,11 +87,11 @@ public class SignupUserDto {
 		this.phone = phone;
 	}
 
-	public int getAge() {
+	public Integer  getAge() {
 		return age;
 	}
 
-	public void setAge(int age) {
+	public void setAge(Integer  age) {
 		this.age = age;
 	}
 
@@ -77,10 +103,35 @@ public class SignupUserDto {
 		this.gender = gender;
 	}
 
+	public List<Role> getRoles() {
+		return roles;
+	}
+
+	public void setRoles(List<Role> roles) {
+		this.roles = roles;
+	}
+
+	public Long getRoleId() {
+		return roleId;
+	}
+
+	public void setRoleId(Long roleId) {
+		this.roleId = roleId;
+	}
+
+	public User.UserStatus getStatus() {
+		return status;
+	}
+
+	public void setStatus(User.UserStatus status) {
+		this.status = status;
+	}
+
 	@Override
 	public String toString() {
-		return "SignupUserDto [userId=" + userId + ", fullName=" + fullName + ", place=" + place + ", phone=" + phone
-				+ ", age=" + age + ", gender=" + gender + ", email=" + email + ", password=" + password + "]";
+		return "SignupUserDto [userId=" + userId + ", fullName=" + fullName + ", place=" + place + ", countryId="
+				+ countryId + " phone=" + phone + ", age=" + age + ", gender=" + gender + ", email=" + email
+				+ ", password=" + password + ",roles=" + roles + ",roleId=" + roleId + ",status=" + status + "]";
 	}
 
 }

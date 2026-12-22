@@ -7,6 +7,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.lang.NonNull;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
@@ -14,65 +15,87 @@ import org.springframework.security.web.authentication.WebAuthenticationDetailsS
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 import org.springframework.web.servlet.HandlerExceptionResolver;
+import org.springframework.security.core.authority.AuthorityUtils;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 
+import com.shiel.campaignapi.entity.Role;
+import com.shiel.campaignapi.entity.User;
+import com.shiel.campaignapi.repository.UserRepository;
 import com.shiel.campaignapi.service.JwtService;
 
+import io.jsonwebtoken.Claims;
+
 import java.io.IOException;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 @Component
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
-    private final HandlerExceptionResolver handlerExceptionResolver;
+	private final HandlerExceptionResolver handlerExceptionResolver;
 
-    private final JwtService jwtService;
-    private final UserDetailsService userDetailsService;
+	private final JwtService jwtService;
+	private final UserDetailsService userDetailsService;
+	private final UserRepository userRepository;
 
-    public JwtAuthenticationFilter(
-        JwtService jwtService,
-        UserDetailsService userDetailsService,
-        HandlerExceptionResolver handlerExceptionResolver
-    ) {
-        this.jwtService = jwtService;
-        this.userDetailsService = userDetailsService;
-        this.handlerExceptionResolver = handlerExceptionResolver;
-    }
+	public JwtAuthenticationFilter(JwtService jwtService, UserDetailsService userDetailsService,
+			HandlerExceptionResolver handlerExceptionResolver, UserRepository userRepository) {
+		this.jwtService = jwtService;
+		this.userDetailsService = userDetailsService;
+		this.handlerExceptionResolver = handlerExceptionResolver;
+		this.userRepository = userRepository;
+	}
 
-    @Override
-    protected void doFilterInternal(
-        @NonNull HttpServletRequest request,
-        @NonNull HttpServletResponse response,
-        @NonNull FilterChain filterChain
-    ) throws ServletException, IOException {
-        final String authHeader = request.getHeader("Authorization");
+	@Override
+	protected void doFilterInternal(@NonNull HttpServletRequest request, @NonNull HttpServletResponse response,
+			@NonNull FilterChain filterChain) throws ServletException, IOException {
+		final String authHeader = request.getHeader("Authorization");
 
-        if (authHeader == null || !authHeader.startsWith("Bearer ")) {
-            filterChain.doFilter(request, response);
-            return;
-        }
+		if (authHeader == null || !authHeader.startsWith("Bearer ")) {
+			filterChain.doFilter(request, response);
+			return;
+		}
 
-        try {
-            final String jwt = authHeader.substring(7);
-            final String userEmail = jwtService.extractUsername(jwt);
+		try {
+			final String jwt = authHeader.substring(7);
+			final Claims claims = jwtService.extractAllClaims(jwt);
+			
+			final Long userId = claims.get("userId", Long.class);
+			final String fullName = claims.get("fullName", String.class);
+			final String role = claims.get("roleName", String.class);
+			final String email = jwtService.extractUsername(jwt);
 
-            Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+			Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
 
-            if (userEmail != null && authentication == null) {
-                UserDetails userDetails = this.userDetailsService.loadUserByUsername(userEmail);
+			if (email != null && authentication == null) {
+				UserDetails userDetails = this.userDetailsService.loadUserByUsername(email);
+				
+				if (jwtService.isTokenValid(jwt, userDetails)) {
+/*
+					User user = userRepository.findByEmail(email)
+							.orElseThrow(() -> new RuntimeException("User not found: " + email));
+					List<String> roles = user.getRoles().stream().map(Role::getRoleName).collect(Collectors.toList());
+					var authorities = roles.stream().map(SimpleGrantedAuthority::new).collect(Collectors.toList());
+*/
+					
+					 List<GrantedAuthority> authorities = List.of(new SimpleGrantedAuthority(role));
 
-                if (jwtService.isTokenValid(jwt, userDetails)) {
-                    UsernamePasswordAuthenticationToken authToken = new UsernamePasswordAuthenticationToken(
-                            userDetails,
-                            null,
-                            userDetails.getAuthorities()
-                    );
+					UsernamePasswordAuthenticationToken authToken = new UsernamePasswordAuthenticationToken(userDetails,
+							null, authorities
 
-                    authToken.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
-                    SecurityContextHolder.getContext().setAuthentication(authToken);
-                }
-            }
+					);
+					authToken.setDetails(Map.of(
+							"userId", userId,
+							"fullName",fullName,
+						    "role", role,
+							 "requestDetails", new WebAuthenticationDetailsSource().buildDetails(request)));
+					SecurityContextHolder.getContext().setAuthentication(authToken);
+				}
+			}
 
-            filterChain.doFilter(request, response);
-        } catch (Exception exception) {
-            handlerExceptionResolver.resolveException(request, response, null, exception);
-        }
-    }
+			filterChain.doFilter(request, response);
+		} catch (Exception exception) {
+			handlerExceptionResolver.resolveException(request, response, null, exception);
+		}
+	}
 }

@@ -1,56 +1,68 @@
 package com.shiel.campaignapi.exception;
 
-import io.jsonwebtoken.ExpiredJwtException;
-import io.jsonwebtoken.security.SignatureException;
-import org.springframework.http.HttpStatusCode;
-import org.springframework.http.ProblemDetail;
-import org.springframework.security.access.AccessDeniedException;
-import org.springframework.security.authentication.AccountStatusException;
-import org.springframework.security.authentication.BadCredentialsException;
+import java.util.HashMap;
+import java.util.Map;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
+import jakarta.servlet.http.HttpServletRequest;
+
 @RestControllerAdvice
 public class GlobalExceptionHandler {
-    @ExceptionHandler(Exception.class)
-    public ProblemDetail handleSecurityException(Exception exception) {
-        ProblemDetail errorDetail = null;
 
-        // TODO send this stack trace to an observability tool
-        exception.printStackTrace();
+	@ExceptionHandler(UserNotFoundException.class)
+	public ResponseEntity<Map<String, Object>> handleUserNotFoundException(UserNotFoundException ex) {
+		Map<String, Object> body = new HashMap<>();
+		body.put("type", "about:blank");
+		body.put("title", ex.getTitle());
+		body.put("detail", ex.getMessage());
+		body.put("status", ex.getStatus());
+		body.put("instance", "/api/auth/signin");
 
-        if (exception instanceof BadCredentialsException) {
-            errorDetail = ProblemDetail.forStatusAndDetail(HttpStatusCode.valueOf(401), exception.getMessage());
-            errorDetail.setProperty("description", "The username or password is incorrect");
+		return ResponseEntity.status(ex.getStatus()).body(body);
+	}
 
-            return errorDetail;
-        }
+	@ExceptionHandler(UserIllegalArgumentException.class)
+	public ResponseEntity<Map<String, Object>> handleIllegalArgumentException(UserIllegalArgumentException ex,
+			HttpServletRequest request) {
+		Map<String, Object> body = new HashMap<>();
+		body.put("type", "about:blank");
+		body.put("title", ex.getTitle());
+		body.put("status", ex.getStatus());
+		body.put("detail", ex.getMessage());
+		String instance = request.getRequestURI();
+		body.put("instance", instance);
 
-        if (exception instanceof AccountStatusException) {
-            errorDetail = ProblemDetail.forStatusAndDetail(HttpStatusCode.valueOf(403), exception.getMessage());
-            errorDetail.setProperty("description", "The account is locked");
-        }
+		return ResponseEntity.status(ex.getStatus()).body(body);
+	}
 
-        if (exception instanceof AccessDeniedException) {
-            errorDetail = ProblemDetail.forStatusAndDetail(HttpStatusCode.valueOf(403), exception.getMessage());
-            errorDetail.setProperty("description", "You are not authorized to access this resource");
-        }
+	@ExceptionHandler(UserBadCredential.class)
+	public ResponseEntity<Map<String, Object>> handleBadCredentiaException(UserBadCredential ex,
+			HttpServletRequest request) {
+		Map<String, Object> body = new HashMap<>();
+		body.put("type", "about:blank");
+		body.put("title", ex.getTitle());
+		body.put("status", ex.getStatus());
+		body.put("detail", ex.getMessage());
 
-        if (exception instanceof SignatureException) {
-            errorDetail = ProblemDetail.forStatusAndDetail(HttpStatusCode.valueOf(403), exception.getMessage());
-            errorDetail.setProperty("description", "The JWT signature is invalid");
-        }
+		String instance = request.getRequestURI();
+		body.put("instance", instance);
 
-        if (exception instanceof ExpiredJwtException) {
-            errorDetail = ProblemDetail.forStatusAndDetail(HttpStatusCode.valueOf(403), exception.getMessage());
-            errorDetail.setProperty("description", "The JWT token has expired");
-        }
+		return ResponseEntity.status(ex.getStatus()).body(body);
+	}
 
-        if (errorDetail == null) {
-            errorDetail = ProblemDetail.forStatusAndDetail(HttpStatusCode.valueOf(500), exception.getMessage());
-            errorDetail.setProperty("description", "Unknown internal server error.");
-        }
+	@ExceptionHandler(UserBadRequest.class)
+	public ResponseEntity<Map<String, Object>> handleBadRequestException(UserBadRequest ex) {
+		Map<String, Object> body = new HashMap<>();
+		body.put("type", "about:blank");
+		body.put("title", ex.getTitle());
+		body.put("status", ex.getStatus());
+		body.put("detail", ex.getMessage());
+		body.put("instance", "/api/auth/signin");
+		return ResponseEntity.status(ex.getStatus()).body(body);
+	}
 
-        return errorDetail;
-    }
 }

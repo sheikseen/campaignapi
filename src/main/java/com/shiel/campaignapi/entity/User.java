@@ -1,6 +1,7 @@
 
 package com.shiel.campaignapi.entity;
 
+import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.Date;
 import java.util.List;
@@ -10,12 +11,7 @@ import org.hibernate.annotations.UpdateTimestamp;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
 
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
-import jakarta.persistence.Id;
-import jakarta.persistence.Table;
+import jakarta.persistence.*;
 
 @Table(name = "user")
 @Entity
@@ -23,7 +19,7 @@ public class User implements UserDetails {
 	private static final long serialVersionUID = 8591589972911374544L;
 
 	@Id
-	@GeneratedValue(strategy = GenerationType.AUTO)
+	@GeneratedValue(strategy = GenerationType.IDENTITY)
 	@Column(name = "userid", nullable = false)
 	private Integer userId;
 
@@ -48,6 +44,9 @@ public class User implements UserDetails {
 	@Column(nullable = false)
 	private String gender;
 
+	@Column(name = "status", nullable = true)
+	private UserStatus status;
+
 	@CreationTimestamp
 	@Column(updatable = false, name = "createdat")
 	private Date createdAt;
@@ -55,6 +54,20 @@ public class User implements UserDetails {
 	@UpdateTimestamp
 	@Column(name = "updatedat")
 	private Date updatedAt;
+
+	@Column
+	private LocalDateTime deletedAt;
+
+	@ManyToOne
+	@JoinColumn(name = "countryId", referencedColumnName = "countryId", nullable = true)
+	private Country countryId;
+
+	@ManyToMany(fetch = FetchType.EAGER)
+	@JoinTable(name = "user_roles", joinColumns = @JoinColumn(name = "user_id"), inverseJoinColumns = @JoinColumn(name = "role_id"))
+	private List<Role> roles;
+
+	public User() {
+	}
 
 	@Override
 	public Collection<? extends GrantedAuthority> getAuthorities() {
@@ -126,6 +139,15 @@ public class User implements UserDetails {
 		return this;
 	}
 
+	public LocalDateTime getDeletedAt() {
+		return deletedAt;
+	}
+
+	public User setDeletedAt(LocalDateTime deletedAt) {
+		this.deletedAt = deletedAt;
+		return this;
+	}
+
 	public Integer getUserId() {
 		return userId;
 	}
@@ -143,8 +165,18 @@ public class User implements UserDetails {
 		return this;
 	}
 
+
 	public String getPhone() {
 		return phone;
+	}
+
+	public Country getCountryId() {
+		return countryId;
+	}
+
+	public User setCountryId(Country countryId) {
+		this.countryId = countryId;
+		return this;
 	}
 
 	public User setPhone(String phone) {
@@ -170,6 +202,24 @@ public class User implements UserDetails {
 		return this;
 	}
 
+	public List<Role> getRoles() {
+		return roles;
+	}
+
+	public void setRoles(List<Role> roles) {
+		this.roles = roles;
+	}
+
+	public UserStatus getStatus() {
+		return status;
+	}
+
+	public User setStatus(UserStatus status) {
+		this.status = status;
+		return this;
+
+	}
+
 	@Override
 	public boolean isEnabled() {
 		return true;
@@ -178,8 +228,13 @@ public class User implements UserDetails {
 	@Override
 	public String toString() {
 		return "User [userId=" + userId + ", fullName=" + fullName + ", email=" + email + ", password=" + password
-				+ ", place=" + place + ", phone=" + phone + ", age=" + age + ", gender=" + gender + ", createdAt="
-				+ createdAt + ", updatedAt=" + updatedAt + "]";
+				+ ", place=" + place + ", countryId=" + countryId + ", phone=" + phone + ", age=" + age + ", gender="
+				+ gender + ", createdAt=" + createdAt + ", updatedAt=" + updatedAt + ", deltedAt=" + deletedAt
+				+ "roles=" + roles + ",status=" + status + "]";
+	}
+
+	public enum UserStatus {
+		ACTIVE, DEACTIVATED
 	}
 
 }
