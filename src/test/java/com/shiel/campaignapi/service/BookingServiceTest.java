@@ -19,10 +19,12 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.server.ResponseStatusException;
 
+import com.shiel.campaignapi.config.IndiaTime;
 import com.shiel.campaignapi.dto.AttendanceDto;
 import com.shiel.campaignapi.dto.BookingDto;
 import com.shiel.campaignapi.dto.CheckInRequest;
 import com.shiel.campaignapi.dto.DependentDto;
+import com.shiel.campaignapi.entity.Attendee.ReceivedVia;
 import com.shiel.campaignapi.entity.Booking;
 import com.shiel.campaignapi.entity.Booking.BookingStatus;
 import com.shiel.campaignapi.entity.Dependent;
@@ -66,6 +68,7 @@ class BookingServiceTest {
 		booking.setDependents(new ArrayList<>());
 
 		when(bookings.findById(5L)).thenReturn(Optional.of(booking));
+		when(bookings.findForUpdate(5L)).thenReturn(Optional.of(booking));
 		when(bookings.save(any())).thenAnswer(call -> call.getArgument(0));
 		when(service.eventRepository.findById("1")).thenReturn(Optional.of(event));
 		when(service.eventRepository.takeSeats(anyLong(), anyInt())).thenReturn(1);
@@ -137,7 +140,7 @@ class BookingServiceTest {
 		assertStatus(HttpStatus.CONFLICT, () -> service.restoreBooking(5L));
 
 		when(service.eventRepository.takeSeats(1L, 1)).thenReturn(1);
-		booking.setCancelledAt(LocalDateTime.now().minusDays(7).minusMinutes(1));
+		booking.setCancelledAt(IndiaTime.now().minusDays(7).minusMinutes(1));
 		assertStatus(HttpStatus.CONFLICT, () -> service.restoreBooking(5L));
 		assertEquals(BookingStatus.CANCELLED, booking.getBookingStatus());
 	}
@@ -176,7 +179,7 @@ class BookingServiceTest {
 		Dependent first = addDependent(1, 10);
 		Dependent second = addDependent(2, 12);
 
-		service.setCheckedIn(5L, new CheckInRequest(false, List.of(1L)), true);
+		service.setCheckedIn(5L, new CheckInRequest(false, List.of(1L), null, null), true);
 		assertNotNull(first.getCheckedInAt());
 		assertNull(second.getCheckedInAt());
 		assertNull(booking.getCheckedInAt());
@@ -192,7 +195,7 @@ class BookingServiceTest {
 		assertNull(booking.getCheckedInAt());
 
 		assertThrows(IllegalArgumentException.class,
-				() -> service.setCheckedIn(5L, new CheckInRequest(false, List.of(99L)), true));
+				() -> service.setCheckedIn(5L, new CheckInRequest(false, List.of(99L), null, null), true));
 	}
 
 	@Test
@@ -210,6 +213,115 @@ class BookingServiceTest {
 		assertEquals(1, attendance.checkedIn());
 		assertEquals(0, attendance.notCheckedIn());
 		assertEquals("SON", attendance.participants().get(0).relation());
+	}
+
+	@Test
+	void managersSeeTheirOwnCheckInsAndAdminsSeeEveryones() {
+		User asha = staff(20, "Asha");
+		User biju = staff(21, "Biju");
+		addDependent(1, 5);
+		addDependent(2, 12);
+		when(bookings.findByEventId(event)).thenReturn(List.of(booking));
+		when(service.userRepository.findAllById(any())).thenAnswer(call -> {
+			List<User> found = new ArrayList<>();
+			Iterable<Integer> ids = call.getArgument(0);
+			ids.forEach(id -> found.add(id == 20 ? asha : biju));
+			return found;
+		});
+
+		signIn(asha, "ROLE_MANAGER");
+		service.setCheckedIn(5L, new CheckInRequest(true, List.of(1L), null, null), true);
+		assertTrue(java.time.Duration.between(booking.getCheckedInAt(), IndiaTime.now()).abs().toMinutes() < 1);
+
+		// Checking in everyone later must not take over Asha's people.
+		signIn(biju, "ROLE_MANAGER");
+		service.setCheckedIn(5L, null, true);
+		assertEquals("[Booker null 600, Child 1 null 0, Child 2 Biju 400]", seen());
+
+		signIn(asha, "ROLE_MANAGER");
+		assertEquals("[Booker Asha 600, Child 1 Asha 0, Child 2 null 400]", seen());
+
+		// A family with someone else's check-in is refused as a whole, so nobody is half undone.
+		for (CheckInRequest request : new CheckInRequest[] { null, new CheckInRequest(false, List.of(2L), null, null) }) {
+			ResponseStatusException refused = assertThrows(ResponseStatusException.class,
+					() -> service.setCheckedIn(5L, request, false));
+			assertEquals(403, refused.getStatusCode().value());
+		}
+		assertEquals("[Booker Asha 600, Child 1 Asha 0, Child 2 null 400]", seen());
+		service.setCheckedIn(5L, new CheckInRequest(false, List.of(1L), null, null), false);
+		service.setCheckedIn(5L, new CheckInRequest(false, List.of(1L), null, null), true);
+
+		// Check-ins from before managers were recorded belong to nobody.
+		booking.setCheckedInBy(null);
+		assertThrows(ResponseStatusException.class,
+				() -> service.setCheckedIn(5L, new CheckInRequest(true, null, null, null), false));
+		booking.setCheckedInBy(20);
+
+		signIn(staff(22, "Admin"), "ROLE_ADMIN");
+		assertEquals("[Booker Asha 600, Child 1 Asha 0, Child 2 Biju 400]", seen());
+
+		service.setCheckedIn(5L, null, false);
+		assertNull(booking.getCheckedInBy());
+		assertEquals("[Booker null 600, Child 1 null 0, Child 2 null 400]", seen());
+	}
+
+	@Test
+	void paymentIsSharedOutAndOnlyItsManagerCanChangeIt() {
+		Dependent small = addDependent(1, 5);
+		Dependent child = addDependent(2, 12);
+		when(bookings.findByEventId(event)).thenReturn(List.of(booking));
+		User asha = staff(20, "Asha");
+		signIn(asha, "ROLE_MANAGER");
+
+		// The family owes 600 + 0 + 400.
+		assertEquals(400, refusedStatus(() -> service.setCheckedIn(5L, paid("1000.01", ReceivedVia.CASH), true)));
+		assertEquals(400, refusedStatus(() -> service.setCheckedIn(5L, paid("-1", ReceivedVia.CASH), true)));
+		assertEquals(400, refusedStatus(() -> service.setCheckedIn(5L, paid("100", null), true)));
+		assertEquals(409, refusedStatus(() -> service.changePayment(5L, paid("100", ReceivedVia.CASH))));
+		assertNull(booking.getCheckedInAt());
+
+		service.setCheckedIn(5L, paid("700", ReceivedVia.UPI), true);
+		assertEquals("600 UPI, 0 null, 100 UPI", payments(small, child));
+		// A second payment for the same people must not replace the first one.
+		assertEquals(409, refusedStatus(() -> service.setCheckedIn(5L, paid("1000", ReceivedVia.CASH), true)));
+
+		CheckInRequest rest = new CheckInRequest(false, List.of(2L), new BigDecimal("400"), ReceivedVia.CASH);
+		signIn(staff(21, "Biju"), "ROLE_MANAGER");
+		assertEquals(403, refusedStatus(() -> service.changePayment(5L, rest)));
+		assertTrue(service.getAttendance(1L).participants().stream().allMatch(p -> p.received() == null));
+
+		signIn(asha, "ROLE_MANAGER");
+		service.changePayment(5L, rest);
+		assertEquals("600 UPI, 0 null, 400 CASH", payments(small, child));
+
+		service.setCheckedIn(5L, null, false);
+		assertEquals("null null, null null, null null", payments(small, child));
+	}
+
+	private static CheckInRequest paid(String amount, ReceivedVia via) {
+		return new CheckInRequest(false, null, new BigDecimal(amount), via);
+	}
+
+	private static int refusedStatus(org.junit.jupiter.api.function.Executable call) {
+		return assertThrows(ResponseStatusException.class, call).getStatusCode().value();
+	}
+
+	private String payments(Dependent small, Dependent child) {
+		return java.util.stream.Stream.of(booking, small, child)
+				.map(p -> p.getReceivedAmount() + " " + p.getReceivedVia())
+				.collect(java.util.stream.Collectors.joining(", "));
+	}
+
+	private String seen() {
+		return service.getAttendance(1L).participants().stream()
+				.map(p -> p.name() + " " + p.checkedInByName() + " " + p.amount()).toList().toString();
+	}
+
+	private User staff(int id, String name) {
+		User user = new User();
+		user.setUserId(id);
+		user.setFullName(name);
+		return user;
 	}
 
 	@Test

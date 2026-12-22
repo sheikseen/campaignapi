@@ -2,7 +2,7 @@ package com.shiel.campaignapi.entity;
 
 import java.time.LocalDateTime;
 
-import org.hibernate.annotations.CreationTimestamp;
+import com.shiel.campaignapi.config.IndiaTime;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -19,7 +19,7 @@ public class ActivityLog {
 	/** Stored as text, because a database enum column would refuse actions added later. */
 	public enum Action {
 		EVENT_ADDED, EVENT_UPDATED, EVENT_DELETED, BOOKING_STATUS_CHANGED, BOOKING_CANCELLED, BOOKING_RESTORED,
-		BOOKING_CHECKED_IN, BOOKING_CHECK_IN_UNDONE, USER_UPDATED, USER_ROLE_CHANGED, USER_DEACTIVATED, BOOK_ADDED,
+		BOOKING_CHECKED_IN, BOOKING_CHECK_IN_UNDONE, BOOKING_PAYMENT_CHANGED, USER_UPDATED, USER_ROLE_CHANGED, USER_DEACTIVATED, BOOK_ADDED,
 		BOOK_UPDATED, BOOK_DELETED, MEETING_ADDED, MEETING_UPDATED, MEETING_DELETED, ZOOM_ADDED, ZOOM_UPDATED,
 		ZOOM_DELETED, ZOOM_SWITCHED_ON, ZOOM_SWITCHED_OFF
 	}
@@ -44,7 +44,6 @@ public class ActivityLog {
 	@Column(name = "details")
 	private String details;
 
-	@CreationTimestamp
 	@Column(name = "createdat", nullable = false, updatable = false)
 	private LocalDateTime createdAt;
 
@@ -57,6 +56,7 @@ public class ActivityLog {
 		this.action = action.name();
 		this.recordId = recordId;
 		this.details = details;
+		this.createdAt = IndiaTime.now();
 	}
 
 	public Long getActivityId() {

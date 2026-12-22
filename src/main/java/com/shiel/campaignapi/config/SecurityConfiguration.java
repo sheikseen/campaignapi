@@ -55,7 +55,7 @@ public class SecurityConfiguration {
 				// Managers run events and bookings. Deleting events, users, roles and the rest stay with admins.
 				.requestMatchers("/events/add", "/events/update/*", "/booking/all", "/booking/event/{eventId}",
 						"/booking/event/*/attendance", "/booking/update/*", "/booking/restore/*", "/booking/*/check-in",
-						"/booking/*/undo-check-in", "/booking/download/{eventId}", "/booking/download-pdf",
+						"/booking/*/undo-check-in", "/booking/*/payment", "/booking/download/{eventId}", "/booking/download-pdf",
 						"/admin/events/**", "/admin/bookings", "/admin/images")
 				.hasAnyRole("ADMIN", "MANAGER")
 				.requestMatchers("/events/delete/*", "/books/add", "/books/update/*", "/books/delete/*", "/meetings/add",

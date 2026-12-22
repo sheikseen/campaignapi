@@ -6,9 +6,12 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -36,12 +39,14 @@ import com.itextpdf.layout.properties.AreaBreakType;
 import com.itextpdf.layout.properties.TextAlignment;
 import com.itextpdf.layout.properties.UnitValue;
 import com.shiel.campaignapi.config.CurrentUser;
+import com.shiel.campaignapi.config.IndiaTime;
 import com.shiel.campaignapi.dto.AttendanceDto;
 import com.shiel.campaignapi.dto.BookingDto;
 import com.shiel.campaignapi.dto.CheckInRequest;
 import com.shiel.campaignapi.dto.DependentDto;
 import com.shiel.campaignapi.dto.EventDto;
 import com.shiel.campaignapi.dto.SignupUserDto;
+import com.shiel.campaignapi.entity.Attendee;
 import com.shiel.campaignapi.entity.Booking;
 import com.shiel.campaignapi.entity.Dependent;
 import com.shiel.campaignapi.entity.Dependent.Relation;
@@ -59,6 +64,7 @@ import jakarta.transaction.Transactional;
 @Service
 public class BookingService {
 	private static final int RESTORE_DAYS = 7;
+	/** The camps are in India; the server clock runs on UTC. */
 
 	private final BookingRepository bookingRepository;
 	@Autowired
@@ -150,7 +156,7 @@ public class BookingService {
 				booking.setAmountPaid(bookingDto.getAmountPaid());
 				booking.setBookingStatus(Booking.BookingStatus.CONFIRMED);
 				booking.setIsPaid(bookingDto.getIsPaid());
-				booking.setBookingDate(LocalDateTime.now());
+				booking.setBookingDate(IndiaTime.now());
 				booking.setUserId(currentUser);
 				booking.setEventId(event);
 				booking.setBookingNo(formattedBookingNo);
@@ -500,8 +506,8 @@ public class BookingService {
 			BigDecimal amountToSubtract = booking.getEventId().getAdultAmount();
 			booking.setTotalAmount(booking.getTotalAmount().subtract(amountToSubtract));
 			booking.setSelfAttending(false);
-			booking.setCheckedInAt(null);
-			booking.setCancelledAt(LocalDateTime.now());
+			clearCheckIn(booking);
+			booking.setCancelledAt(IndiaTime.now());
 
 			eventRepository.releaseSeat(booking.getEventId().getEventId());
 			entityManager.refresh(booking.getEventId());
@@ -520,7 +526,7 @@ public class BookingService {
 		if (booking.isBookerAttending() || booking.getCancelledAt() == null) {
 			throw new ResponseStatusException(HttpStatus.CONFLICT, "This booking has no cancellation to restore.");
 		}
-		if (booking.getCancelledAt().isBefore(LocalDateTime.now().minusDays(RESTORE_DAYS))) {
+		if (booking.getCancelledAt().isBefore(IndiaTime.now().minusDays(RESTORE_DAYS))) {
 			throw new ResponseStatusException(HttpStatus.CONFLICT,
 					"Only bookings cancelled in the last " + RESTORE_DAYS + " days can be restored.");
 		}
@@ -540,15 +546,55 @@ public class BookingService {
 		return mapToBookingDto(bookingRepository.save(booking));
 	}
 
-	/** Sets or clears the check-in time. Without a selection it applies to everyone on the booking. */
+	/** Sets or clears the check-in time and the payment. Without a selection it applies to everyone on the booking. */
 	@Transactional
 	public BookingDto setCheckedIn(Long bookingId, CheckInRequest request, boolean checkedIn) {
-		Booking booking = findBooking(bookingId);
+		Booking booking = findForCheckIn(bookingId);
+		List<Attendee> people = choosePeople(booking, request);
+		if (checkedIn) {
+			// Checking in twice keeps the first time and the first manager.
+			List<Attendee> waiting = people.stream().filter(person -> person.getCheckedInAt() == null).toList();
+			if (request != null && request.received() != null) {
+				if (waiting.size() != people.size()) {
+					throw new ResponseStatusException(HttpStatus.CONFLICT,
+							"Someone here is already checked in, so the payment was not saved. Check the list and try again.");
+				}
+				recordPayment(people, request);
+			}
+			for (Attendee person : waiting) {
+				person.setCheckedInAt(IndiaTime.now());
+				person.setCheckedInBy(CurrentUser.id());
+			}
+		} else {
+			requireOwnCheckIns(people);
+			people.forEach(BookingService::clearCheckIn);
+		}
+		return mapToBookingDto(bookingRepository.save(booking));
+	}
+
+	@Transactional
+	public BookingDto changePayment(Long bookingId, CheckInRequest request) {
+		Booking booking = findForCheckIn(bookingId);
+		List<Attendee> people = choosePeople(booking, request);
+		if (people.stream().anyMatch(person -> person.getCheckedInAt() == null)) {
+			throw new ResponseStatusException(HttpStatus.CONFLICT, "This person is not checked in any more.");
+		}
+		requireOwnCheckIns(people);
+		recordPayment(people, request);
+		return mapToBookingDto(bookingRepository.save(booking));
+	}
+
+	private Booking findForCheckIn(Long bookingId) {
+		Booking booking = bookingRepository.findForUpdate(bookingId).orElseThrow(
+				() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Booking not found with ID: " + bookingId));
 		if (booking.getBookingStatus() == Booking.BookingStatus.CANCELLED
 				|| booking.getBookingStatus() == Booking.BookingStatus.REJECTED) {
 			throw new ResponseStatusException(HttpStatus.CONFLICT, "This booking is cancelled or rejected.");
 		}
+		return booking;
+	}
 
+	private static List<Attendee> choosePeople(Booking booking, CheckInRequest request) {
 		List<Long> chosen = request == null || request.dependentIds() == null ? List.of() : request.dependentIds();
 		boolean chosenSelf = request != null && request.self();
 		boolean everyone = !chosenSelf && chosen.isEmpty();
@@ -561,46 +607,84 @@ public class BookingService {
 		if (!everyone && dependents.size() != Set.copyOf(chosen).size()) {
 			throw new IllegalArgumentException("A participant does not belong to this booking");
 		}
-
-		LocalDateTime now = LocalDateTime.now();
+		List<Attendee> people = new ArrayList<>(dependents);
 		if (chosenSelf || (everyone && booking.isBookerAttending())) {
-			booking.setCheckedInAt(checkInTime(booking.getCheckedInAt(), checkedIn, now));
+			people.add(0, booking);
 		}
-		for (Dependent dependent : dependents) {
-			dependent.setCheckedInAt(checkInTime(dependent.getCheckedInAt(), checkedIn, now));
-		}
-		return mapToBookingDto(bookingRepository.save(booking));
+		return people;
 	}
 
-	/** Checking in twice keeps the first time. */
-	private LocalDateTime checkInTime(LocalDateTime current, boolean checkedIn, LocalDateTime now) {
-		if (!checkedIn) {
-			return null;
+	/** Fills up each person's fee in turn, so the parts always add up to the amount received. */
+	private static void recordPayment(List<Attendee> people, CheckInRequest request) {
+		BigDecimal left = request.received();
+		BigDecimal fees = people.stream().map(Attendee::fee).reduce(BigDecimal.ZERO, BigDecimal::add);
+		if (left == null || left.signum() < 0 || left.compareTo(fees) > 0) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+					"The amount received must be between 0 and " + fees.toPlainString() + ".");
 		}
-		return current != null ? current : now;
+		if (left.signum() > 0 && request.receivedVia() == null) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose cash or UPI.");
+		}
+		for (Attendee person : people) {
+			BigDecimal part = left.min(person.fee());
+			person.setReceivedAmount(part);
+			person.setReceivedVia(part.signum() == 0 ? null : request.receivedVia());
+			left = left.subtract(part);
+		}
 	}
 
+	private static void clearCheckIn(Attendee person) {
+		person.setCheckedInAt(null);
+		person.setCheckedInBy(null);
+		person.setReceivedAmount(null);
+		person.setReceivedVia(null);
+	}
+
+	/** These changes move money in a manager's report, so another manager may not make them. */
+	private static void requireOwnCheckIns(List<Attendee> people) {
+		if (!CurrentUser.isAdmin() && people.stream().anyMatch(person -> person.getCheckedInAt() != null
+				&& (person.getCheckedInBy() == null || !person.getCheckedInBy().equals(CurrentUser.id())))) {
+			throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+					"Only the manager who checked this person in, or an admin, can change this.");
+		}
+	}
+
+	/** Everyone sees who has arrived. Only admins see which manager checked in someone else's people. */
 	public AttendanceDto getAttendance(Long eventId) {
 		Event event = eventRepository.findById(eventId.toString()).orElseThrow(
 				() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Event not found with ID: " + eventId));
 
+		List<Booking> bookings = bookingRepository.findByEventId(event).stream()
+				.filter(booking -> booking.getBookingStatus() != Booking.BookingStatus.CANCELLED
+						&& booking.getBookingStatus() != Booking.BookingStatus.REJECTED)
+				.toList();
+		List<Integer> staffIds = bookings.stream()
+				.flatMap(booking -> Stream.concat(Stream.of(booking).map(Booking::getCheckedInBy),
+						booking.getDependents().stream().map(Dependent::getCheckedInBy)))
+				.filter(Objects::nonNull).distinct()
+				.filter(id -> CurrentUser.isAdmin() || id.equals(CurrentUser.id())).toList();
+		Map<Integer, User> staff = userRepository.findAllById(staffIds).stream()
+				.collect(Collectors.toMap(User::getUserId, user -> user));
+
 		List<AttendanceDto.Participant> participants = new ArrayList<>();
-		for (Booking booking : bookingRepository.findByEventId(event)) {
-			if (booking.getBookingStatus() == Booking.BookingStatus.CANCELLED
-					|| booking.getBookingStatus() == Booking.BookingStatus.REJECTED) {
-				continue;
-			}
+		for (Booking booking : bookings) {
 			if (booking.isBookerAttending()) {
 				User user = booking.getUserId();
 				participants.add(new AttendanceDto.Participant(booking.getBookingId(), booking.getBookingNo(), null,
 						user.getFullName(), user.getPhone(), user.getPlace(), user.getAge(), user.getGender(), "SELF",
-						booking.getBookingStatus(), booking.getCheckedInAt()));
+						booking.getBookingStatus(), booking.getCheckedInAt(), booking.fee(),
+						idOf(staff.get(booking.getCheckedInBy())), nameOf(staff.get(booking.getCheckedInBy())),
+						maySeePayment(booking) ? booking.getReceivedAmount() : null,
+						maySeePayment(booking) ? booking.getReceivedVia() : null));
 			}
 			for (Dependent dependent : booking.getDependents()) {
 				participants.add(new AttendanceDto.Participant(booking.getBookingId(), booking.getBookingNo(),
 						dependent.getDependentId(), dependent.getName(), dependent.getPhone(), dependent.getPlace(),
 						dependent.getAge(), dependent.getGender(), dependent.getRelation().name(),
-						booking.getBookingStatus(), dependent.getCheckedInAt()));
+						booking.getBookingStatus(), dependent.getCheckedInAt(), dependent.fee(),
+						idOf(staff.get(dependent.getCheckedInBy())), nameOf(staff.get(dependent.getCheckedInBy())),
+						maySeePayment(dependent) ? dependent.getReceivedAmount() : null,
+						maySeePayment(dependent) ? dependent.getReceivedVia() : null));
 			}
 		}
 		participants.sort(Comparator.comparing(AttendanceDto.Participant::name, String.CASE_INSENSITIVE_ORDER));
@@ -608,6 +692,19 @@ public class BookingService {
 		int checkedIn = (int) participants.stream().filter(participant -> participant.checkedInAt() != null).count();
 		return new AttendanceDto(event.getEventId(), event.getTitle(), event.getPlace(), event.getStartDate(),
 				event.getEndDate(), participants.size(), checkedIn, participants.size() - checkedIn, participants);
+	}
+
+	private static boolean maySeePayment(Attendee person) {
+		return CurrentUser.isAdmin()
+				|| (person.getCheckedInBy() != null && person.getCheckedInBy().equals(CurrentUser.id()));
+	}
+
+	private static Integer idOf(User user) {
+		return user == null ? null : user.getUserId();
+	}
+
+	private static String nameOf(User user) {
+		return user == null ? null : user.getFullName();
 	}
 
 	private Booking findBooking(Long bookingId) {

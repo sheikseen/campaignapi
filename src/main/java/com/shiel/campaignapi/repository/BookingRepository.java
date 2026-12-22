@@ -6,12 +6,15 @@ import java.util.Optional;
 
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import com.shiel.campaignapi.entity.Booking;
 import com.shiel.campaignapi.entity.Event;
 import com.shiel.campaignapi.entity.User;
+
+import jakarta.persistence.LockModeType;
 
 public interface BookingRepository extends JpaRepository<Booking, Long>, JpaSpecificationExecutor<Booking> {
 
@@ -24,6 +27,11 @@ public interface BookingRepository extends JpaRepository<Booking, Long>, JpaSpec
 			order by cast(b.bookingDate as LocalDate)""")
 	List<Object[]> sumByDay(@Param("from") LocalDateTime from, @Param("until") LocalDateTime until,
 			@Param("excluded") List<Booking.BookingStatus> excluded);
+
+	/** Makes two managers who check in the same family wait for each other, so no payment is overwritten. */
+	@Lock(LockModeType.PESSIMISTIC_WRITE)
+	@Query("select b from Booking b where b.bookingId = :bookingId")
+	Optional<Booking> findForUpdate(@Param("bookingId") Long bookingId);
 
 	List<Booking> findByEventId(Event eventId);
 

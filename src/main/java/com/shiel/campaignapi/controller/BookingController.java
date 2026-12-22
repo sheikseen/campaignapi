@@ -86,7 +86,16 @@ public class BookingController {
 	public ResponseEntity<BookingDto> checkIn(@PathVariable Long bookingId,
 			@RequestBody(required = false) CheckInRequest request) {
 		BookingDto booking = bookingService.setCheckedIn(bookingId, request, true);
-		activityLog.record(Action.BOOKING_CHECKED_IN, bookingId, describe(booking) + ", " + people(request));
+		activityLog.record(Action.BOOKING_CHECKED_IN, bookingId, describe(booking) + ", " + people(request) + payment(request));
+		return ResponseEntity.ok(booking);
+	}
+
+	/** Corrects what was received from people who are already checked in. */
+	@PostMapping("/{bookingId}/payment")
+	public ResponseEntity<BookingDto> changePayment(@PathVariable Long bookingId, @RequestBody CheckInRequest request) {
+		BookingDto booking = bookingService.changePayment(bookingId, request);
+		activityLog.record(Action.BOOKING_PAYMENT_CHANGED, bookingId,
+				describe(booking) + ", " + people(request) + payment(request));
 		return ResponseEntity.ok(booking);
 	}
 
@@ -166,6 +175,14 @@ public class BookingController {
 
 	private static String describe(String bookingNo, String person, String event) {
 		return person + ", " + event + ", " + bookingNo;
+	}
+
+	private static String payment(CheckInRequest request) {
+		if (request == null || request.received() == null) {
+			return "";
+		}
+		return request.received().signum() == 0 ? ", nothing received"
+				: ", received " + request.received().toPlainString() + " " + request.receivedVia();
 	}
 
 	private static String people(CheckInRequest request) {

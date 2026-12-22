@@ -1,6 +1,7 @@
 package com.shiel.campaignapi.entity;
 
 import java.io.Serializable;
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
@@ -18,7 +19,7 @@ import jakarta.persistence.Table;
 
 @Table(name = "dependent")
 @Entity
-public class Dependent implements Serializable {
+public class Dependent implements Serializable, Attendee {
 	private static final long serialVersionUID = 1L;
 	@Id
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -46,6 +47,21 @@ public class Dependent implements Serializable {
 
 	@Column(name = "checkedinat")
 	private LocalDateTime checkedInAt;
+
+	/** User ID of the manager or admin. Null on check-ins made before this column existed. */
+	@Column(name = "checkedinby")
+	private Integer checkedInBy;
+
+	/** Taken at the entrance. */
+	@JsonIgnore
+	@Column(name = "receivedamount")
+	private BigDecimal receivedAmount;
+
+	// Text, because a database enum column would refuse payment types added later.
+	@JsonIgnore
+	@Enumerated(EnumType.STRING)
+	@Column(name = "receivedvia", columnDefinition = "varchar(20)")
+	private ReceivedVia receivedVia;
 
 	@ManyToOne
 	@JoinColumn(name = "userid", referencedColumnName = "userid", nullable = true)
@@ -133,6 +149,39 @@ public class Dependent implements Serializable {
 
 	public void setCheckedInAt(LocalDateTime checkedInAt) {
 		this.checkedInAt = checkedInAt;
+	}
+
+	public Integer getCheckedInBy() {
+		return checkedInBy;
+	}
+
+	public void setCheckedInBy(Integer checkedInBy) {
+		this.checkedInBy = checkedInBy;
+	}
+
+	@Override
+	public BigDecimal getReceivedAmount() {
+		return receivedAmount;
+	}
+
+	@Override
+	public void setReceivedAmount(BigDecimal receivedAmount) {
+		this.receivedAmount = receivedAmount;
+	}
+
+	@Override
+	public ReceivedVia getReceivedVia() {
+		return receivedVia;
+	}
+
+	@Override
+	public void setReceivedVia(ReceivedVia receivedVia) {
+		this.receivedVia = receivedVia;
+	}
+
+	@Override
+	public BigDecimal fee() {
+		return bookingId.getEventId().feeForAge(age);
 	}
 
 	public String getPhone() {

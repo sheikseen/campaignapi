@@ -14,6 +14,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 
+import com.shiel.campaignapi.config.CurrentUser;
 import com.shiel.campaignapi.dto.AttendanceDto;
 import com.shiel.campaignapi.dto.BookingDto;
 import com.shiel.campaignapi.dto.EventDto;
@@ -147,14 +148,22 @@ public class AdminService {
 		return new RevenueReportDto(from, to, groupBy, total, bookings, List.copyOf(points.values()));
 	}
 
+	/** Admins get everyone. Managers get the people they checked in themselves. */
 	public String getAttendanceCsv(Long eventId) {
 		// The byte order mark makes Excel read Malayalam names correctly.
 		StringBuilder csv = new StringBuilder("\uFEFF")
-				.append("Booking no.,Name,Relation,Phone,Age,Gender,Place,Checked in,Checked in at");
+				.append("Booking no.,Name,Relation,Phone,Age,Gender,Place,Checked in,Checked in at,Fee,Received,Paid by,Balance due,Checked in by");
 		for (AttendanceDto.Participant p : bookingService.getAttendance(eventId).participants()) {
+			if (!CurrentUser.isAdmin() && p.checkedInBy() == null) {
+				continue;
+			}
+			// Empty when the payment was not recorded, which is not the same as nothing due.
+			BigDecimal due = p.received() == null ? null : p.amount().subtract(p.received()).max(BigDecimal.ZERO);
 			csv.append("\r\n").append(String.join(",",
 					Stream.of(p.bookingNo(), p.name(), p.relation(), p.phone(), p.age(), p.gender(), p.place(),
-							p.checkedInAt() == null ? "No" : "Yes", p.checkedInAt()).map(AdminService::csvCell).toList()));
+							p.checkedInAt() == null ? "No" : "Yes", p.checkedInAt(), p.amount(), p.received(),
+							p.receivedVia(), due, p.checkedInByName())
+							.map(AdminService::csvCell).toList()));
 		}
 		return csv.toString();
 	}

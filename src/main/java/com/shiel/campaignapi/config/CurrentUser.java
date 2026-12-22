@@ -14,6 +14,12 @@ public final class CurrentUser {
 	private CurrentUser() {
 	}
 
+	/** Null when nobody is signed in. */
+	public static Integer id() {
+		Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+		return authentication != null && authentication.getPrincipal() instanceof User user ? user.getUserId() : null;
+	}
+
 	public static boolean isAdmin() {
 		return hasAnyRole(Set.of("ROLE_ADMIN"));
 	}
