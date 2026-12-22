@@ -213,6 +213,21 @@ class BookingServiceTest {
 	}
 
 	@Test
+	void oldRowsWithMissingValuesStillLoad() {
+		Dependent child = addDependent(1, 10);
+		child.setUserId(null);
+		booking.setBookingStatus(null);
+
+		BookingDto listed = service.mapToBookingDto(booking);
+		assertEquals(7, listed.getDependents().get(0).getUserId());
+		assertTrue(listed.getSelfAttending());
+		assertEquals(7, service.getBookingWithDependents(5L).getDependents().get(0).getUserId());
+
+		booking.setUserId(null);
+		assertNull(service.mapToBookingDto(booking).getDependents().get(0).getUserId());
+	}
+
+	@Test
 	void feesFollowTheAgeBands() {
 		assertEquals(0, event.feeForAge(5).signum());
 		assertEquals(new BigDecimal("400"), event.feeForAge(6));

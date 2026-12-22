@@ -253,6 +253,9 @@ public class Booking implements Serializable {
 	/** Whether the person who booked has a seat, and not only their family. */
 	@JsonIgnore
 	public boolean isBookerAttending() {
+		if (bookingStatus == null) {
+			return !Boolean.FALSE.equals(selfAttending);
+		}
 		return switch (bookingStatus) {
 		case CANCELLED, REJECTED, DEPENDENT -> false;
 		case PENDING, CONFIRMED, COMPLETED -> !Boolean.FALSE.equals(selfAttending);

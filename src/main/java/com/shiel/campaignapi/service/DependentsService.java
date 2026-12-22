@@ -36,7 +36,7 @@ public class DependentsService {
 			Optional<Dependent> dependentOptional = dependentRepository.findById(dependentDto.getDependentId());
 			if (dependentOptional.isPresent()) {
 				Dependent dependent = dependentOptional.get();
-				CurrentUser.requireSelfOrAdmin(dependent.getUserId().getUserId());
+				CurrentUser.requireSelfOrAdmin(dependent.ownerId());
 
 				dependent.setName(dependentDto.getName());
 				dependent.setPhone(dependentDto.getPhone());
@@ -60,7 +60,7 @@ public class DependentsService {
 			Dependent dependent = dependentRepository.findById(dependentId)
 					.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
 							"Dependent not found with ID: " + dependentId));
-			CurrentUser.requireSelfOrAdmin(dependent.getUserId().getUserId());
+			CurrentUser.requireSelfOrAdmin(dependent.ownerId());
 
 			Booking booking = dependent.getBookingId();
 

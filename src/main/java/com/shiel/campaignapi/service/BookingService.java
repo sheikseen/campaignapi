@@ -411,7 +411,7 @@ public class BookingService {
 				dependentDto.setAge(dependent.getAge());
 				dependentDto.setGender(dependent.getGender());
 				dependentDto.setRelation(dependent.getRelation());
-				dependentDto.setUserId(dependent.getUserId().getUserId());
+				dependentDto.setUserId(dependent.ownerId());
 				dependentDto.setBookingId(dependent.getBookingId().getBookingId());
 				dependentDto.setCheckedInAt(dependent.getCheckedInAt());
 				return dependentDto;
@@ -679,7 +679,7 @@ public class BookingService {
 				dependentDto.setAge(dependent.getAge());
 				dependentDto.setGender(dependent.getGender());
 				dependentDto.setRelation(dependent.getRelation());
-				dependentDto.setUserId(dependent.getUserId().getUserId());
+				dependentDto.setUserId(dependent.ownerId());
 				dependentDto.setBookingId(dependent.getBookingId().getBookingId());
 				dependentDto.setCheckedInAt(dependent.getCheckedInAt());
 				return dependentDto;

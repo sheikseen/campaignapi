@@ -112,6 +112,12 @@ public class Dependent implements Serializable {
 		this.userId = userId;
 	}
 
+	/** Old rows have no user of their own, so they belong to whoever made the booking. */
+	public Integer ownerId() {
+		User owner = userId != null || bookingId == null ? userId : bookingId.getUserId();
+		return owner == null ? null : owner.getUserId();
+	}
+
 	public Booking getBookingId() {
 		return bookingId;
 	}
