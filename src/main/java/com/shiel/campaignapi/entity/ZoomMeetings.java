@@ -48,6 +48,10 @@ public class ZoomMeetings implements Serializable {
 	@Column(name = "district", nullable = true)
 	private String district;
 
+	/** Null on meetings from before this column, which count as active. */
+	@Column(name = "active")
+	private Boolean active;
+
 	@CreationTimestamp
 	@Column(updatable = false, name = "createdat")
 	private Date createdAt;
@@ -70,6 +74,14 @@ public class ZoomMeetings implements Serializable {
 
 	public void setUpdatedAt(Date updatedAt) {
 		this.updatedAt = updatedAt;
+	}
+
+	public boolean isActive() {
+		return active == null || active;
+	}
+
+	public void setActive(boolean active) {
+		this.active = active;
 	}
 
 	public ZoomMeetings() {

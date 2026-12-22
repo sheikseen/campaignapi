@@ -210,6 +210,12 @@ public class Event implements Serializable {
 		this.image = image;
 	}
 
+	/** Under 6 is free, 6 to 12 pays the child amount, everyone else the adult amount. */
+	public BigDecimal feeForAge(int age) {
+		BigDecimal fee = age < 6 ? BigDecimal.ZERO : age <= 12 ? childAmount : adultAmount;
+		return fee == null ? BigDecimal.ZERO : fee;
+	}
+
 	public enum EventStatus {
 		CREATED, STARTED, CANCELLED, COMPLETED
 	}

@@ -64,22 +64,12 @@ public class AuthenticationService {
 
 		List<Role> roles = new ArrayList<>();
 
-		if (signupUserDto.getRoleId() != null) {
-			logger.debug("Looking up role by ID: {}", signupUserDto.getRoleId());
-
-			Role role = roleRepository.findById(signupUserDto.getRoleId()).orElseThrow(() -> {
-				logger.error("Role not found with ID: {}", signupUserDto.getRoleId());
-				return new RuntimeException("Role not found with ID: " + signupUserDto.getRoleId());
-			});
-			roles.add(role);
-		} else {
-			logger.debug("Assigning default role: ROLE_USER");
-			Role defaultRole = roleRepository.findByRoleName("ROLE_USER").orElseThrow(() -> {
-				logger.error("Default role 'USER' not found in the database.");
-				return new RuntimeException("Default role 'USER' not found");
-			});
-			roles.add(defaultRole);
-		}
+		// Signup is public, so a role sent in the request is ignored.
+		Role defaultRole = roleRepository.findByRoleName("ROLE_USER").orElseThrow(() -> {
+			logger.error("Default role 'USER' not found in the database.");
+			return new RuntimeException("Default role 'USER' not found");
+		});
+		roles.add(defaultRole);
 
 		user.setRoles(roles);
 		user = userRepository.save(user);
@@ -112,7 +102,7 @@ public class AuthenticationService {
 		}
 
 		User user = optionalUser
-				.orElseThrow(() -> new UserNotFoundException("Please register to login", "User not found", 500));
+				.orElseThrow(() -> new UserNotFoundException("Please register to login", "User not found", 404));
 
 		try {
 			logger.debug("Authenticating user with email: {}", user.getEmail());
@@ -125,6 +115,12 @@ public class AuthenticationService {
 			logger.error("Incorrect email/phone or password user with email: {}", user.getEmail());
 			
 			throw new UserBadCredential("Incorrect email/phone or password", "Verify the given data", 401);
+		}
+
+		// Checked after the password, so a stranger cannot find out which accounts are deactivated.
+		if (user.getStatus() == User.UserStatus.DEACTIVATED) {
+			throw new UserBadCredential("This account has been deactivated. Please contact the administrator.",
+					"Account deactivated", 403);
 		}
 
 		return user;

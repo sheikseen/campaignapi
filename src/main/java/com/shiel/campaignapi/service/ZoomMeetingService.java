@@ -1,5 +1,8 @@
 package com.shiel.campaignapi.service;
 
+import org.quartz.SchedulerException;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -99,6 +102,30 @@ public class ZoomMeetingService {
 		}
 	}
 
+	/** What the mobile app lists. */
+	public List<ZoomMeetings> findActiveMeetings() {
+		return findAllMeetings().stream().filter(ZoomMeetings::isActive).toList();
+	}
+
+	/** Also stops or restarts the reminder, so nobody is called to a meeting that is switched off. */
+	public ZoomMeetings setActive(Integer meetingId, boolean active) {
+		ZoomMeetings meeting = zoomMeetingRepository.findById(meetingId.toString()).orElseThrow(
+				() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Zoom meeting not found with ID: " + meetingId));
+		meeting.setActive(active);
+		ZoomMeetings saved = zoomMeetingRepository.save(meeting);
+		try {
+			meetingSchedulerService.cancelMeetingNotification(meetingId);
+			if (active) {
+				meetingSchedulerService.scheduleMeetingNotification(meetingId, saved.getPlace(),
+						meetingSchedulerService.getNextMeetingTime(saved.getDay(), saved.getTime(), saved.getTimeZone()));
+			}
+		} catch (SchedulerException | RuntimeException e) {
+			// Old meetings can have a day the scheduler does not understand. The switch itself is saved.
+			logger.error("The reminder for Zoom meeting {} could not be changed", meetingId, e);
+		}
+		return saved;
+	}
+
 	public List<ZoomMeetings> findAllMeetings() {
 		return zoomMeetingRepository.findAll();
 	}
@@ -120,7 +147,7 @@ public class ZoomMeetingService {
 				zoomMeeting.setDistrict(zoomMeetingDto.getDistrict());
 				return zoomMeetingRepository.save(zoomMeeting);
 			} else {
-				throw new RuntimeException("Meeting not found with id " + zoomMeetingDto.getMeetingId());
+				return null;
 			}
 
 		} catch (Exception e) {

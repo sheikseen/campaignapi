@@ -96,6 +96,10 @@ public class MeetingSchedulerService {
 		logger.info("✅ Quartz job scheduled successfully for Meeting ID: {}", meetingId);
 	}
 	
+	public void cancelMeetingNotification(Integer meetingId) throws SchedulerException {
+		scheduler.deleteJob(JobKey.jobKey("meeting_" + meetingId));
+	}
+
 	@PostConstruct
     public void startScheduler() {
         try {

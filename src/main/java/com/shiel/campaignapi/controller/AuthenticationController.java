@@ -1,5 +1,8 @@
 package com.shiel.campaignapi.controller;
 
+import java.util.Objects;
+import java.util.stream.Stream;
+
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
@@ -32,6 +35,11 @@ public class AuthenticationController {
 
 	@PostMapping("/signup")
 	public ResponseEntity<?> register(@RequestBody SignupUserDto signupUserDto) {
+		if (Stream.of(signupUserDto.getFullName(), signupUserDto.getEmail(), signupUserDto.getPassword(),
+				signupUserDto.getPhone(), signupUserDto.getPlace(), signupUserDto.getGender(), signupUserDto.getAge(),
+				signupUserDto.getCountryId()).anyMatch(Objects::isNull)) {
+			throw new UserBadRequest("Please fill in all the fields.", "Missing details", 400);
+		}
 
 		try {
 			int age = signupUserDto.getAge();

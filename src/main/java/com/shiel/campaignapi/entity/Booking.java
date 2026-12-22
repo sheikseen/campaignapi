@@ -9,9 +9,13 @@ import java.util.List;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
+
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -23,7 +27,7 @@ import jakarta.persistence.Table;
 
 @Table(name = "booking")
 @Entity
-public class Booking implements Serializable {
+public class Booking implements Serializable, Attendee {
 	private static final long serialVersionUID = 1L;
 	@Id
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -56,6 +60,31 @@ public class Booking implements Serializable {
 
 	@Column(name = "paymentlink")
 	private String paymentLink;
+
+	@Column(name = "checkedinat")
+	private LocalDateTime checkedInAt;
+
+	/** User ID of the manager or admin. Null on check-ins made before this column existed. */
+	@Column(name = "checkedinby")
+	private Integer checkedInBy;
+
+	/** Taken at the entrance. paymentVia and amountPaid are filled in by the mobile app, so they prove nothing. */
+	@JsonIgnore
+	@Column(name = "receivedamount")
+	private BigDecimal receivedAmount;
+
+	// Text, because a database enum column would refuse payment types added later.
+	@JsonIgnore
+	@Enumerated(EnumType.STRING)
+	@Column(name = "receivedvia", columnDefinition = "varchar(20)")
+	private ReceivedVia receivedVia;
+
+	@Column(name = "cancelledat")
+	private LocalDateTime cancelledAt;
+
+	/** Null on bookings made before this column existed. Use isBookerAttending() to read it. */
+	@Column(name = "selfattending")
+	private Boolean selfAttending;
 
 	@ManyToOne
 	@JoinColumn(name = "userid", referencedColumnName = "userid")
@@ -212,6 +241,76 @@ public class Booking implements Serializable {
 
 	public void setDependents(List<Dependent> dependents) {
 		this.dependents = dependents;
+	}
+
+	public LocalDateTime getCheckedInAt() {
+		return checkedInAt;
+	}
+
+	public void setCheckedInAt(LocalDateTime checkedInAt) {
+		this.checkedInAt = checkedInAt;
+	}
+
+	public Integer getCheckedInBy() {
+		return checkedInBy;
+	}
+
+	public void setCheckedInBy(Integer checkedInBy) {
+		this.checkedInBy = checkedInBy;
+	}
+
+	@Override
+	public BigDecimal getReceivedAmount() {
+		return receivedAmount;
+	}
+
+	@Override
+	public void setReceivedAmount(BigDecimal receivedAmount) {
+		this.receivedAmount = receivedAmount;
+	}
+
+	@Override
+	public ReceivedVia getReceivedVia() {
+		return receivedVia;
+	}
+
+	@Override
+	public void setReceivedVia(ReceivedVia receivedVia) {
+		this.receivedVia = receivedVia;
+	}
+
+	/** A booking always charges the booker the adult fee. */
+	@Override
+	public BigDecimal fee() {
+		return eventId.getAdultAmount() == null ? BigDecimal.ZERO : eventId.getAdultAmount();
+	}
+
+	public LocalDateTime getCancelledAt() {
+		return cancelledAt;
+	}
+
+	public void setCancelledAt(LocalDateTime cancelledAt) {
+		this.cancelledAt = cancelledAt;
+	}
+
+	public Boolean getSelfAttending() {
+		return selfAttending;
+	}
+
+	public void setSelfAttending(Boolean selfAttending) {
+		this.selfAttending = selfAttending;
+	}
+
+	/** Whether the person who booked has a seat, and not only their family. */
+	@JsonIgnore
+	public boolean isBookerAttending() {
+		if (bookingStatus == null) {
+			return !Boolean.FALSE.equals(selfAttending);
+		}
+		return switch (bookingStatus) {
+		case CANCELLED, REJECTED, DEPENDENT -> false;
+		case PENDING, CONFIRMED, COMPLETED -> !Boolean.FALSE.equals(selfAttending);
+		};
 	}
 
 	public Booking() {

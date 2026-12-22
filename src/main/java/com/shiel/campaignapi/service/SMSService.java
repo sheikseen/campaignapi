@@ -25,7 +25,7 @@ public class SMSService {
 	@PostConstruct
 	public void init() {
 		try {
-			System.out.println("Initializing Twilio with Account SID: " + accountSid);
+			System.out.println("Initializing Twilio");
 			Twilio.init(accountSid, authToken);
 		} catch (Exception e) {
 			System.err.println("Error initializing Twilio: " + e.getMessage());

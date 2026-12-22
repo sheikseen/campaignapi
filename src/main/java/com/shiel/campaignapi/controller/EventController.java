@@ -1,5 +1,7 @@
 package com.shiel.campaignapi.controller;
 
+import com.shiel.campaignapi.entity.ActivityLog.Action;
+import com.shiel.campaignapi.service.ActivityLogService;
 import java.util.Arrays;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -29,6 +31,9 @@ public class EventController {
 	@Autowired
 	EventService eventService;
 
+	@Autowired
+	ActivityLogService activityLog;
+
 	@PostMapping("/add")
 	public ResponseEntity<?> addEvent(@RequestBody EventDto eventDto) {
 		if (eventService.existsByTitle(eventDto.getTitle())) {
@@ -38,11 +43,15 @@ public class EventController {
 			return ResponseEntity.badRequest()
 					.body("Start date must be before end date and both dates must be in the future");
 		}
+		if (eventDto.getChildAmount() == null || eventDto.getAdultAmount() == null) {
+			return ResponseEntity.badRequest().body("Adult amount and child amount are required.");
+		}
 		if (eventDto.getChildAmount().compareTo(eventDto.getAdultAmount()) > 0) {
 			return ResponseEntity.badRequest()
 					.body("Child amount cannot be more than adult amount.");
 		}
 		String eventid = eventService.saveEvent(eventDto);
+		activityLog.record(Action.EVENT_ADDED, Long.valueOf(eventid), eventDto.getTitle());
 		String message = String.format("Event %s registered successfully!", eventid);
 		return ResponseEntity.ok(message);
 	}
@@ -93,6 +102,7 @@ public class EventController {
 		if (event == null) {
 			return ResponseEntity.status(HttpStatus.NOT_FOUND).body("No Event found");
 		} else {
+			activityLog.record(Action.EVENT_UPDATED, eventId, event.getTitle());
 			return ResponseEntity.ok().body(event);
 		}
 
@@ -108,6 +118,7 @@ public class EventController {
 			return ResponseEntity.status(HttpStatus.NOT_FOUND).body("Event not found with ID: " + eventId);
 
 		}
+		activityLog.record(Action.EVENT_DELETED, eventId, event.getTitle());
 		return ResponseEntity.ok().body("Event deleted successfully");
 	}
 	 @GetMapping("/status")

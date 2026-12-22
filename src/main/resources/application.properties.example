@@ -1,0 +1,53 @@
+# Copy to application.properties, then set these variables in the environment or in a .env file next to pom.xml:
+# DB_URL, DB_USERNAME, DB_PASSWORD, JWT_SECRET, MAIL_USERNAME, MAIL_PASSWORD, TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_PHONE_NUMBER, FIREBASE_SERVICE_ACCOUNT_PATH
+# Optional: UPLOAD_DIR is the folder for uploaded images (default: uploads). PUBLIC_URL is the address phones use, without /api,
+# such as https://backend.example.com (default: the address the upload was sent to).
+# JWT_SECRET is a Base64 key of at least 256 bits.
+
+# Values in ${...} come from environment variables, or from a .env file next to pom.xml. Neither is committed.
+spring.config.import=optional:file:.env[.properties]
+
+server.port=8080
+server.servlet.context-path=/api
+
+spring.datasource.url=${DB_URL}
+spring.datasource.driver-class-name=org.mariadb.jdbc.Driver
+spring.jpa.properties.hibernate.dialect=org.hibernate.dialect.MariaDBDialect
+
+spring.datasource.username=${DB_USERNAME}
+spring.datasource.password=${DB_PASSWORD}
+spring.jpa.hibernate.ddl-auto=update
+spring.jpa.open-in-view=false
+spring.jpa.show-sql=true
+
+security.jwt.secret-key=${JWT_SECRET}
+# 182 days in milliseconds
+security.jwt.expiration-time=15724800000
+
+spring.mail.host=smtp.gmail.com
+spring.mail.port=587
+spring.mail.username=${MAIL_USERNAME}
+spring.mail.password=${MAIL_PASSWORD}
+spring.mail.protocol=smtp
+spring.mail.properties.mail.smtp.auth=true
+spring.mail.properties.mail.smtp.starttls.enable=true
+
+twilio.accountSid=${TWILIO_ACCOUNT_SID}
+twilio.authToken=${TWILIO_AUTH_TOKEN}
+twilio.phoneNumber=${TWILIO_PHONE_NUMBER}
+
+# Quartz Scheduler Configuration
+spring.quartz.job-store-type=memory
+spring.quartz.auto-startup=true
+spring.quartz.scheduler-name=MeetingScheduler
+management.endpoints.web.exposure.include=quartz
+
+firebase.service-account-path=${FIREBASE_SERVICE_ACCOUNT_PATH}
+
+# Creates the first admin account when there is none. Leave both unset otherwise.
+admin.email=${ADMIN_EMAIL:}
+admin.password=${ADMIN_PASSWORD:}
+
+# Loads related records in groups instead of one query per row.
+spring.jpa.properties.hibernate.default_batch_fetch_size=100
+spring.data.web.pageable.max-page-size=100

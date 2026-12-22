@@ -77,7 +77,7 @@ public class MediaController {
 		}
 		MediaDto media = mediaService.deleteMediaById(mediaId);
 		if (media == null) {
-			ResponseEntity.status(HttpStatus.NOT_FOUND).body("Media not found with ID: " + mediaId);
+			return ResponseEntity.status(HttpStatus.NOT_FOUND).body("Media not found with ID: " + mediaId);
 		}
 		return ResponseEntity.ok().body("Media deleted successfully");
 

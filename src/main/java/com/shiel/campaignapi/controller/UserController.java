@@ -1,5 +1,8 @@
 package com.shiel.campaignapi.controller;
 
+import java.util.stream.Collectors;
+import com.shiel.campaignapi.entity.ActivityLog.Action;
+import com.shiel.campaignapi.service.ActivityLogService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -15,6 +18,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.shiel.campaignapi.config.CurrentUser;
 import com.shiel.campaignapi.dto.ChangePasswordDto;
 import com.shiel.campaignapi.dto.ForgotPasswordDto;
 import com.shiel.campaignapi.dto.ResetPasswordDto;
@@ -43,6 +47,9 @@ public class UserController {
 	@Autowired
 	private JavaMailSender mailSender;
 
+	@Autowired
+	private ActivityLogService activityLog;
+
 	public UserController(UserService userService) {
 		this.userService = userService;
 
@@ -63,6 +70,10 @@ public class UserController {
 			return ResponseEntity.badRequest().body("Request cannot be empty");
 		}
 
+		CurrentUser.requireSelfOrAdmin(userId);
+		if (userDto.getAge() == null) {
+			throw new UserBadRequest("Age is required", "Missing details", 400);
+		}
 		int age = userDto.getAge();
 		if (age < 15 || age > 100) {
 			throw new UserBadRequest("Invalid Age", "Age must be above 15 ", 400);
@@ -80,12 +91,21 @@ public class UserController {
 			return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body("Unauthorized");
 		}
 
+		String oldRoles = userRepository.findById(userId).map(UserController::roleNames).orElse("");
 		 User updatedUser = userService.updateUser(userDto);
+		String newRoles = roleNames(updatedUser);
+		if (oldRoles.equals(newRoles)) {
+			activityLog.record(Action.USER_UPDATED, userId, updatedUser.getFullName());
+		} else {
+			activityLog.record(Action.USER_ROLE_CHANGED, userId,
+					updatedUser.getFullName() + ", from " + oldRoles + " to " + newRoles);
+		}
 	        return ResponseEntity.ok(updatedUser);
 	}
 
 	@GetMapping("{userId}")
 	public ResponseEntity<?> getUserById(@PathVariable("userId") Integer userId) {
+		CurrentUser.requireSelfOrAdmin(userId);
 		try {
 			SignupUserDto userDto = userService.findUserById(userId);
 			return ResponseEntity.ok(userDto);
@@ -96,6 +116,7 @@ public class UserController {
 
 	@DeleteMapping("delete/{userId}")
 	public ResponseEntity<Void> softDeleteEntity(@PathVariable Integer userId) {
+		CurrentUser.requireSelfOrAdmin(userId);
 		Optional<User> user = userRepository.findById(userId);
 
 		if (user.isPresent()) {
@@ -103,6 +124,7 @@ public class UserController {
 			users.setDeletedAt(LocalDateTime.now());
 			users.setStatus(User.UserStatus.DEACTIVATED);
 			userRepository.save(users);
+			activityLog.record(Action.USER_DEACTIVATED, userId, users.getFullName());
 			return ResponseEntity.noContent().build();
 		} else {
 			return ResponseEntity.notFound().build();
@@ -151,5 +173,11 @@ public class UserController {
 		userService.sendUpdateEmail(user.getEmail(), user.getFullName(), "Password Reset");
 
 		return ResponseEntity.ok("Password reset successfully");
+	}
+
+	/** "ROLE_MANAGER" becomes "manager". */
+	private static String roleNames(User user) {
+		return user.getRoles().stream().map(role -> role.getRoleName().replace("ROLE_", "").toLowerCase()).sorted()
+				.collect(Collectors.joining(", "));
 	}
 }

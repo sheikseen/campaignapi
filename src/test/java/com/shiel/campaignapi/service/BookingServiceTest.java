@@ -1,0 +1,349 @@
+package com.shiel.campaignapi.service;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
+
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.web.server.ResponseStatusException;
+
+import com.shiel.campaignapi.config.IndiaTime;
+import com.shiel.campaignapi.dto.AttendanceDto;
+import com.shiel.campaignapi.dto.BookingDto;
+import com.shiel.campaignapi.dto.CheckInRequest;
+import com.shiel.campaignapi.dto.DependentDto;
+import com.shiel.campaignapi.entity.Attendee.ReceivedVia;
+import com.shiel.campaignapi.entity.Booking;
+import com.shiel.campaignapi.entity.Booking.BookingStatus;
+import com.shiel.campaignapi.entity.Dependent;
+import com.shiel.campaignapi.entity.Event;
+import com.shiel.campaignapi.entity.User;
+import com.shiel.campaignapi.exception.UserIllegalArgumentException;
+import com.shiel.campaignapi.repository.BookingRepository;
+import com.shiel.campaignapi.repository.DependentRepository;
+import com.shiel.campaignapi.repository.EventRepository;
+import com.shiel.campaignapi.repository.UserRepository;
+
+import jakarta.persistence.EntityManager;
+
+class BookingServiceTest {
+	private final BookingRepository bookings = mock(BookingRepository.class);
+	private final BookingService service = new BookingService(bookings);
+	private final Event event = new Event();
+	private final User booker = new User();
+	private final Booking booking = new Booking();
+
+	@BeforeEach
+	void setUp() {
+		service.eventRepository = mock(EventRepository.class);
+		service.userRepository = mock(UserRepository.class);
+		service.dependentRepository = mock(DependentRepository.class);
+		service.entityManager = mock(EntityManager.class);
+
+		event.setEventId(1L);
+		event.setSeats(10);
+		event.setStatus(Event.EventStatus.STARTED);
+		event.setAdultAmount(new BigDecimal("600"));
+		event.setChildAmount(new BigDecimal("400"));
+		booker.setUserId(7);
+		booker.setFullName("Booker").setEmail("booker@example.com").setAge(40);
+
+		booking.setBookingId(5L);
+		booking.setUserId(booker);
+		booking.setEventId(event);
+		booking.setBookingStatus(BookingStatus.CONFIRMED);
+		booking.setTotalAmount(new BigDecimal("600"));
+		booking.setDependents(new ArrayList<>());
+
+		when(bookings.findById(5L)).thenReturn(Optional.of(booking));
+		when(bookings.findForUpdate(5L)).thenReturn(Optional.of(booking));
+		when(bookings.save(any())).thenAnswer(call -> call.getArgument(0));
+		when(service.eventRepository.findById("1")).thenReturn(Optional.of(event));
+		when(service.eventRepository.takeSeats(anyLong(), anyInt())).thenReturn(1);
+		when(service.userRepository.findByEmail("booker@example.com")).thenReturn(Optional.of(booker));
+		signIn(booker, "ROLE_USER");
+	}
+
+	@AfterEach
+	void signOut() {
+		SecurityContextHolder.clearContext();
+	}
+
+	private void signIn(User user, String role) {
+		SecurityContextHolder.getContext().setAuthentication(
+				new UsernamePasswordAuthenticationToken(user, null, List.of(new SimpleGrantedAuthority(role))));
+	}
+
+	private Dependent addDependent(long id, int age) {
+		Dependent dependent = new Dependent(id, "Child " + id, null, "Kochi", age, "Male", Dependent.Relation.SON,
+				booker, booking);
+		booking.getDependents().add(dependent);
+		return dependent;
+	}
+
+	private void assertStatus(HttpStatus expected, Runnable action) {
+		RuntimeException thrown = assertThrows(RuntimeException.class, action::run);
+		Throwable cause = thrown instanceof ResponseStatusException ? thrown : thrown.getCause();
+		assertEquals(expected, ((ResponseStatusException) cause).getStatusCode());
+	}
+
+	@Test
+	void cancellingTwiceTakesTheFeeAndSeatOffOnce() {
+		service.cancelBooking(5L);
+		assertStatus(HttpStatus.CONFLICT, () -> service.cancelBooking(5L));
+
+		assertEquals(0, booking.getTotalAmount().signum());
+		assertNotNull(booking.getCancelledAt());
+		verify(service.eventRepository, times(1)).releaseSeat(1L);
+	}
+
+	@Test
+	void anotherUserCannotCancelButAnAdminCan() {
+		User other = new User();
+		other.setUserId(8);
+		signIn(other, "ROLE_USER");
+		assertStatus(HttpStatus.FORBIDDEN, () -> service.cancelBooking(5L));
+
+		signIn(other, "ROLE_ADMIN");
+		assertEquals(BookingStatus.CANCELLED, service.cancelBooking(5L).getBookingStatus());
+	}
+
+	@Test
+	void restoreUndoesACancel() {
+		service.cancelBooking(5L);
+		service.restoreBooking(5L);
+
+		assertEquals(BookingStatus.CONFIRMED, booking.getBookingStatus());
+		assertEquals(new BigDecimal("600"), booking.getTotalAmount());
+		assertNull(booking.getCancelledAt());
+		verify(service.eventRepository).takeSeats(1L, 1);
+	}
+
+	@Test
+	void restoreIsRefusedAfterSevenDaysOrWhenFullOrNotCancelled() {
+		assertStatus(HttpStatus.CONFLICT, () -> service.restoreBooking(5L));
+
+		service.cancelBooking(5L);
+		when(service.eventRepository.takeSeats(1L, 1)).thenReturn(0);
+		assertStatus(HttpStatus.CONFLICT, () -> service.restoreBooking(5L));
+
+		when(service.eventRepository.takeSeats(1L, 1)).thenReturn(1);
+		booking.setCancelledAt(IndiaTime.now().minusDays(7).minusMinutes(1));
+		assertStatus(HttpStatus.CONFLICT, () -> service.restoreBooking(5L));
+		assertEquals(BookingStatus.CANCELLED, booking.getBookingStatus());
+	}
+
+	@Test
+	void rebookingAfterACancelTakesTheSeatAgain() {
+		service.cancelBooking(5L);
+		when(bookings.findByUserIdAndEventId(booker, event)).thenReturn(Optional.of(booking));
+
+		BookingDto request = new BookingDto();
+		request.setEventId(1L);
+		request.setBookingForSelf(true);
+		service.saveBooking(request);
+
+		verify(service.eventRepository).takeSeats(1L, 1);
+		assertEquals(new BigDecimal("600"), booking.getTotalAmount());
+		assertNull(booking.getCancelledAt());
+	}
+
+	@Test
+	void theBookerCountsTowardsTheSeatLimit() {
+		when(service.eventRepository.takeSeats(1L, 2)).thenReturn(0);
+		BookingDto request = new BookingDto();
+		request.setEventId(1L);
+		request.setBookingForSelf(true);
+		DependentDto child = new DependentDto();
+		child.setAge(5);
+		request.setDependents(List.of(child));
+
+		assertThrows(UserIllegalArgumentException.class, () -> service.saveBooking(request));
+		verify(bookings, never()).save(any());
+	}
+
+	@Test
+	void checkInCoversTheFamilyOrOnlyThoseChosen() {
+		Dependent first = addDependent(1, 10);
+		Dependent second = addDependent(2, 12);
+
+		service.setCheckedIn(5L, new CheckInRequest(false, List.of(1L), null, null), true);
+		assertNotNull(first.getCheckedInAt());
+		assertNull(second.getCheckedInAt());
+		assertNull(booking.getCheckedInAt());
+
+		LocalDateTime firstTime = first.getCheckedInAt();
+		service.setCheckedIn(5L, null, true);
+		assertEquals(firstTime, first.getCheckedInAt());
+		assertNotNull(second.getCheckedInAt());
+		assertNotNull(booking.getCheckedInAt());
+
+		service.setCheckedIn(5L, null, false);
+		assertNull(first.getCheckedInAt());
+		assertNull(booking.getCheckedInAt());
+
+		assertThrows(IllegalArgumentException.class,
+				() -> service.setCheckedIn(5L, new CheckInRequest(false, List.of(99L), null, null), true));
+	}
+
+	@Test
+	void attendanceCountsPeopleAndLeavesOutABookerWhoIsNotComing() {
+		addDependent(1, 10).setCheckedInAt(LocalDateTime.now());
+		booking.setSelfAttending(false);
+		booking.setBookingStatus(BookingStatus.COMPLETED);
+		Booking cancelled = new Booking();
+		cancelled.setBookingStatus(BookingStatus.CANCELLED);
+		when(bookings.findByEventId(event)).thenReturn(List.of(booking, cancelled));
+
+		AttendanceDto attendance = service.getAttendance(1L);
+
+		assertEquals(1, attendance.booked());
+		assertEquals(1, attendance.checkedIn());
+		assertEquals(0, attendance.notCheckedIn());
+		assertEquals("SON", attendance.participants().get(0).relation());
+	}
+
+	@Test
+	void managersSeeTheirOwnCheckInsAndAdminsSeeEveryones() {
+		User asha = staff(20, "Asha");
+		User biju = staff(21, "Biju");
+		addDependent(1, 5);
+		addDependent(2, 12);
+		when(bookings.findByEventId(event)).thenReturn(List.of(booking));
+		when(service.userRepository.findAllById(any())).thenAnswer(call -> {
+			List<User> found = new ArrayList<>();
+			Iterable<Integer> ids = call.getArgument(0);
+			ids.forEach(id -> found.add(id == 20 ? asha : biju));
+			return found;
+		});
+
+		signIn(asha, "ROLE_MANAGER");
+		service.setCheckedIn(5L, new CheckInRequest(true, List.of(1L), null, null), true);
+		assertTrue(java.time.Duration.between(booking.getCheckedInAt(), IndiaTime.now()).abs().toMinutes() < 1);
+
+		// Checking in everyone later must not take over Asha's people.
+		signIn(biju, "ROLE_MANAGER");
+		service.setCheckedIn(5L, null, true);
+		assertEquals("[Booker null 600, Child 1 null 0, Child 2 Biju 400]", seen());
+
+		signIn(asha, "ROLE_MANAGER");
+		assertEquals("[Booker Asha 600, Child 1 Asha 0, Child 2 null 400]", seen());
+
+		// A family with someone else's check-in is refused as a whole, so nobody is half undone.
+		for (CheckInRequest request : new CheckInRequest[] { null, new CheckInRequest(false, List.of(2L), null, null) }) {
+			ResponseStatusException refused = assertThrows(ResponseStatusException.class,
+					() -> service.setCheckedIn(5L, request, false));
+			assertEquals(403, refused.getStatusCode().value());
+		}
+		assertEquals("[Booker Asha 600, Child 1 Asha 0, Child 2 null 400]", seen());
+		service.setCheckedIn(5L, new CheckInRequest(false, List.of(1L), null, null), false);
+		service.setCheckedIn(5L, new CheckInRequest(false, List.of(1L), null, null), true);
+
+		// Check-ins from before managers were recorded belong to nobody.
+		booking.setCheckedInBy(null);
+		assertThrows(ResponseStatusException.class,
+				() -> service.setCheckedIn(5L, new CheckInRequest(true, null, null, null), false));
+		booking.setCheckedInBy(20);
+
+		signIn(staff(22, "Admin"), "ROLE_ADMIN");
+		assertEquals("[Booker Asha 600, Child 1 Asha 0, Child 2 Biju 400]", seen());
+
+		service.setCheckedIn(5L, null, false);
+		assertNull(booking.getCheckedInBy());
+		assertEquals("[Booker null 600, Child 1 null 0, Child 2 null 400]", seen());
+	}
+
+	@Test
+	void paymentIsSharedOutAndOnlyItsManagerCanChangeIt() {
+		Dependent small = addDependent(1, 5);
+		Dependent child = addDependent(2, 12);
+		when(bookings.findByEventId(event)).thenReturn(List.of(booking));
+		User asha = staff(20, "Asha");
+		signIn(asha, "ROLE_MANAGER");
+
+		// The family owes 600 + 0 + 400.
+		assertEquals(400, refusedStatus(() -> service.setCheckedIn(5L, paid("1000.01", ReceivedVia.CASH), true)));
+		assertEquals(400, refusedStatus(() -> service.setCheckedIn(5L, paid("-1", ReceivedVia.CASH), true)));
+		assertEquals(400, refusedStatus(() -> service.setCheckedIn(5L, paid("100", null), true)));
+		assertEquals(409, refusedStatus(() -> service.changePayment(5L, paid("100", ReceivedVia.CASH))));
+		assertNull(booking.getCheckedInAt());
+
+		service.setCheckedIn(5L, paid("700", ReceivedVia.UPI), true);
+		assertEquals("600 UPI, 0 null, 100 UPI", payments(small, child));
+		// A second payment for the same people must not replace the first one.
+		assertEquals(409, refusedStatus(() -> service.setCheckedIn(5L, paid("1000", ReceivedVia.CASH), true)));
+
+		CheckInRequest rest = new CheckInRequest(false, List.of(2L), new BigDecimal("400"), ReceivedVia.CASH);
+		signIn(staff(21, "Biju"), "ROLE_MANAGER");
+		assertEquals(403, refusedStatus(() -> service.changePayment(5L, rest)));
+		assertTrue(service.getAttendance(1L).participants().stream().allMatch(p -> p.received() == null));
+
+		signIn(asha, "ROLE_MANAGER");
+		service.changePayment(5L, rest);
+		assertEquals("600 UPI, 0 null, 400 CASH", payments(small, child));
+
+		service.setCheckedIn(5L, null, false);
+		assertEquals("null null, null null, null null", payments(small, child));
+	}
+
+	private static CheckInRequest paid(String amount, ReceivedVia via) {
+		return new CheckInRequest(false, null, new BigDecimal(amount), via);
+	}
+
+	private static int refusedStatus(org.junit.jupiter.api.function.Executable call) {
+		return assertThrows(ResponseStatusException.class, call).getStatusCode().value();
+	}
+
+	private String payments(Dependent small, Dependent child) {
+		return java.util.stream.Stream.of(booking, small, child)
+				.map(p -> p.getReceivedAmount() + " " + p.getReceivedVia())
+				.collect(java.util.stream.Collectors.joining(", "));
+	}
+
+	private String seen() {
+		return service.getAttendance(1L).participants().stream()
+				.map(p -> p.name() + " " + p.checkedInByName() + " " + p.amount()).toList().toString();
+	}
+
+	private User staff(int id, String name) {
+		User user = new User();
+		user.setUserId(id);
+		user.setFullName(name);
+		return user;
+	}
+
+	@Test
+	void oldRowsWithMissingValuesStillLoad() {
+		Dependent child = addDependent(1, 10);
+		child.setUserId(null);
+		booking.setBookingStatus(null);
+
+		BookingDto listed = service.mapToBookingDto(booking);
+		assertEquals(7, listed.getDependents().get(0).getUserId());
+		assertTrue(listed.getSelfAttending());
+		assertEquals(7, service.getBookingWithDependents(5L).getDependents().get(0).getUserId());
+
+		booking.setUserId(null);
+		assertNull(service.mapToBookingDto(booking).getDependents().get(0).getUserId());
+	}
+
+	@Test
+	void feesFollowTheAgeBands() {
+		assertEquals(0, event.feeForAge(5).signum());
+		assertEquals(new BigDecimal("400"), event.feeForAge(6));
+		assertEquals(new BigDecimal("400"), event.feeForAge(12));
+		assertEquals(new BigDecimal("600"), event.feeForAge(13));
+	}
+}
