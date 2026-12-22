@@ -1,5 +1,7 @@
 package com.shiel.campaignapi.controller;
 
+import com.shiel.campaignapi.entity.ActivityLog.Action;
+import com.shiel.campaignapi.service.ActivityLogService;
 import java.util.List;
 
 import org.springframework.beans.factory.annotation.Autowired;
@@ -27,18 +29,22 @@ public class ZoomMeetingController {
 	@Autowired
 	private ZoomMeetingService zoomMeetingService;
 
+	@Autowired
+	ActivityLogService activityLog;
+
 	@PostMapping("/add")
 	public ResponseEntity<?> addMeeting(@RequestBody ZoomMeetingDto zoomDto) {
 		if (zoomMeetingService.existsByPlace(zoomDto.getPlace())) {
 			return ResponseEntity.badRequest().body("Title already exists");
 		}
 		ZoomMeetings meeting = zoomMeetingService.saveMeeting(zoomDto);
+		activityLog.record(Action.ZOOM_ADDED, meeting.getMeetingId(), meeting.getPlace());
 		return ResponseEntity.ok("Zoom meeting registered successfully with ID: " + meeting.getMeetingId());
 	}
 
 	@GetMapping("/all")
 	public ResponseEntity<?> getAllMeetings() {
-		List<ZoomMeetings> meetings = zoomMeetingService.findAllMeetings();
+		List<ZoomMeetings> meetings = zoomMeetingService.findActiveMeetings();
 		if (meetings.isEmpty()) {
 			return ResponseEntity.status(HttpStatus.NOT_FOUND).body("No Zoom meetings found");
 		}
@@ -63,6 +69,7 @@ public class ZoomMeetingController {
 		if (updatedMeeting == null) {
 			return ResponseEntity.status(HttpStatus.NOT_FOUND).body("Zoom meeting not found");
 		}
+		activityLog.record(Action.ZOOM_UPDATED, meetingId, updatedMeeting.getPlace());
 		return ResponseEntity.ok(updatedMeeting);
 	}
 
@@ -73,8 +80,9 @@ public class ZoomMeetingController {
 		}
 		ZoomMeetingDto zoomMeetingDto = zoomMeetingService.deleteMeetingById(meetingId);
 		if (zoomMeetingDto == null) {
-			ResponseEntity.status(HttpStatus.NOT_FOUND).body("Meeting not found with ID: " + meetingId);
+			return ResponseEntity.status(HttpStatus.NOT_FOUND).body("Meeting not found with ID: " + meetingId);
 		}
+		activityLog.record(Action.ZOOM_DELETED, meetingId, zoomMeetingDto.getPlace());
 		return ResponseEntity.ok("Zoom meeting deleted successfully");
 	}
 

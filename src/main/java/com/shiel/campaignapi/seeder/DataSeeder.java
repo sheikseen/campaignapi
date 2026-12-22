@@ -1,31 +1,73 @@
 package com.shiel.campaignapi.seeder;
 
+import java.util.List;
 import java.util.Map;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.CommandLineRunner;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 
 import com.shiel.campaignapi.entity.Country;
 import com.shiel.campaignapi.entity.Role;
+import com.shiel.campaignapi.entity.User;
 import com.shiel.campaignapi.repository.CountryRepository;
 import com.shiel.campaignapi.repository.RoleRepository;
+import com.shiel.campaignapi.repository.UserRepository;
 
 import java.util.LinkedHashMap;
 
 
 @Component
 public class DataSeeder implements CommandLineRunner {
+    private static final Logger logger = LoggerFactory.getLogger(DataSeeder.class);
 
     private final RoleRepository roleRepository;
     private final CountryRepository countryRepository;
 
-    public DataSeeder(RoleRepository roleRepository, CountryRepository countryRepository) {
+    private final UserRepository userRepository;
+    private final PasswordEncoder passwordEncoder;
+    private final String adminEmail;
+    private final String adminPassword;
+
+    public DataSeeder(RoleRepository roleRepository, CountryRepository countryRepository, UserRepository userRepository,
+            PasswordEncoder passwordEncoder, @Value("${admin.email:}") String adminEmail,
+            @Value("${admin.password:}") String adminPassword) {
         this.roleRepository = roleRepository;
         this.countryRepository = countryRepository;
+        this.userRepository = userRepository;
+        this.passwordEncoder = passwordEncoder;
+        this.adminEmail = adminEmail;
+        this.adminPassword = adminPassword;
     }
 
     @Override
     public void run(String... args) throws Exception {
+        seedRolesAndCountries();
+        seedFirstAdmin();
+    }
+
+    /** Signup cannot create admins, so the first one comes from ADMIN_EMAIL and ADMIN_PASSWORD. */
+    private void seedFirstAdmin() {
+        if (adminEmail.isBlank() || adminPassword.isBlank() || userRepository.existsByRoles_RoleName("ROLE_ADMIN")) {
+            return;
+        }
+        if (userRepository.existsByEmail(adminEmail)) {
+            // Signup is public, so whoever registered this email may not be the admin.
+            logger.warn("No admin was created: ADMIN_EMAIL already belongs to a user.");
+            return;
+        }
+        User admin = new User().setFullName("Administrator").setEmail(adminEmail)
+                .setPassword(passwordEncoder.encode(adminPassword)).setPlace("").setPhone("").setGender("")
+                .setStatus(User.UserStatus.ACTIVE);
+        admin.setRoles(List.of(roleRepository.findByRoleName("ROLE_ADMIN").orElseThrow()));
+        userRepository.save(admin);
+        logger.info("The first admin account was created.");
+    }
+
+    private void seedRolesAndCountries() {
     	if (roleRepository.count() > 0) {
 	        return;
 	    }

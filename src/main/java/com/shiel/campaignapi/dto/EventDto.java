@@ -137,6 +137,30 @@ public class EventDto implements Serializable {
 		this.image = image;
 	}
 
+	/** Whether the event can be booked. The app decides this from status, so status keeps its own values. */
+	public enum Availability {
+		OPEN, FULL, CLOSED, UPCOMING
+	}
+
+	public int getSeatsLeft() {
+		return Math.max(0, seats - seatsBooked);
+	}
+
+	public boolean getIsFull() {
+		return getSeatsLeft() == 0;
+	}
+
+	public Availability getAvailability() {
+		if (status == Event.EventStatus.CANCELLED || status == Event.EventStatus.COMPLETED
+				|| (endDate != null && endDate.before(new Date()))) {
+			return Availability.CLOSED;
+		}
+		if (getIsFull()) {
+			return Availability.FULL;
+		}
+		return status == Event.EventStatus.STARTED ? Availability.OPEN : Availability.UPCOMING;
+	}
+
 	public EventDto() {
 	}
 

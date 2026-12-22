@@ -1,15 +1,30 @@
 package com.shiel.campaignapi.repository;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 import com.shiel.campaignapi.entity.Booking;
 import com.shiel.campaignapi.entity.Event;
 import com.shiel.campaignapi.entity.User;
 
-public interface BookingRepository extends JpaRepository<Booking, Long> {
+public interface BookingRepository extends JpaRepository<Booking, Long>, JpaSpecificationExecutor<Booking> {
+
+	/** Booking value per day. Cancelled and rejected bookings are left out. */
+	@Query("""
+			select cast(b.bookingDate as LocalDate), sum(b.totalAmount), count(b)
+			from Booking b
+			where b.bookingDate >= :from and b.bookingDate < :until and b.bookingStatus not in :excluded
+			group by cast(b.bookingDate as LocalDate)
+			order by cast(b.bookingDate as LocalDate)""")
+	List<Object[]> sumByDay(@Param("from") LocalDateTime from, @Param("until") LocalDateTime until,
+			@Param("excluded") List<Booking.BookingStatus> excluded);
+
 	List<Booking> findByEventId(Event eventId);
 
 	Optional<Booking> findByBookingId(Long bookingId);

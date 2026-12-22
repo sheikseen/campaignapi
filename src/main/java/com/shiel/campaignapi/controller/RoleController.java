@@ -77,7 +77,7 @@ public class RoleController {
 		}
 		RoleDto role = roleService.deleteRoleById(roleId);
 		if (role == null) {
-			ResponseEntity.status(HttpStatus.NOT_FOUND).body("role not found with ID: " + roleId);
+			return ResponseEntity.status(HttpStatus.NOT_FOUND).body("role not found with ID: " + roleId);
 		}
 		return ResponseEntity.ok().body("role deleted successfully");
 

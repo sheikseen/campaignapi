@@ -2,73 +2,80 @@ package com.shiel.campaignapi.config;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
-import org.springframework.web.cors.CorsConfiguration;
-import org.springframework.web.cors.CorsConfigurationSource;
-import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
+import org.springframework.web.server.ResponseStatusException;
+import org.springframework.web.servlet.HandlerExceptionResolver;
+
 import java.util.Collections;
 
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
-
-import java.util.List;
 
 @Configuration
 @EnableWebSecurity
 public class SecurityConfiguration {
 	private final JwtAuthenticationFilter jwtAuthenticationFilter;
+	private final HandlerExceptionResolver handlerExceptionResolver;
 
-	public SecurityConfiguration(JwtAuthenticationFilter jwtAuthenticationFilter) {
+	public SecurityConfiguration(JwtAuthenticationFilter jwtAuthenticationFilter,
+			HandlerExceptionResolver handlerExceptionResolver) {
 		this.jwtAuthenticationFilter = jwtAuthenticationFilter;
+		this.handlerExceptionResolver = handlerExceptionResolver;
 	}
 
 	@Bean
 	public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
 		http
 		 
-		.csrf(csrf -> csrf.disable()).authorizeHttpRequests()
-				.requestMatchers("/auth/**", "/events/all", "/meetings/all", "/meetings/{meetingId}", "/books/all",
-						"/books/{bookId}", "/medias/{mediaId}", "/events/{eventId}", "/zoom-meetings/all",
-						"/zoom-meetings/{meetingId}", "/users/forgot-password", "/users/reset-password", "/country/all",
-						"otp/generate", "/push/save-token", "/push/send-token", "/push/send-to-user","/books/types","/events/status",
-						"/push/get-all-tokens")
+		.csrf(csrf -> csrf.disable())
+				// Uses the CORS rules in WebConfig, and lets preflight requests through.
+				.cors(Customizer.withDefaults())
+				.exceptionHandling(handling -> handling
+						.authenticationEntryPoint((request, response, ex) -> handlerExceptionResolver.resolveException(request,
+								response, null, new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Please sign in to continue.")))
+						.accessDeniedHandler((request, response, ex) -> handlerExceptionResolver.resolveException(request,
+								response, null, new ResponseStatusException(HttpStatus.FORBIDDEN,
+										"You do not have permission to do this."))))
+				.authorizeHttpRequests()
+				.requestMatchers("/auth/**", "/users/forgot-password", "/users/reset-password", "otp/generate",
+						"/push/save-token")
 				.permitAll()
-				.requestMatchers("/events/add", "/events/update/*", "/events/delete/*", "/books/add", "/books/update/*",
-						"/books/delete/*", "/meetings/add", "/meetings/update/*", "/meetings/delete/*", "/booking/all",
-						"/users/all", "/booking/event/{eventId}", "/zoom-meetings/add", "/zoom-meetings/delete/*",
-						"/zoom-meetings/update/{meetingId}", "/roles/**", "/country/add", "/booking/download/{eventId}",
-						"/medias/add", "/medias/update/*", "/medias/delete/*")
+				// Reading only: "/events/{eventId}" also matches "/events/add".
+				.requestMatchers(HttpMethod.GET, "/events/all", "/meetings/all", "/meetings/{meetingId}", "/books/all",
+						"/books/{bookId}", "/medias/{mediaId}", "/events/{eventId}", "/zoom-meetings/all",
+						"/zoom-meetings/{meetingId}", "/country/all", "/books/types", "/events/status",
+						"/push/get-all-tokens", "/images/*")
+				.permitAll()
+				// Managers run events and bookings. Deleting events, users, roles and the rest stay with admins.
+				.requestMatchers("/events/add", "/events/update/*", "/booking/all", "/booking/event/{eventId}",
+						"/booking/event/*/attendance", "/booking/update/*", "/booking/restore/*", "/booking/*/check-in",
+						"/booking/*/undo-check-in", "/booking/download/{eventId}", "/booking/download-pdf",
+						"/admin/events/**", "/admin/bookings", "/admin/images")
+				.hasAnyRole("ADMIN", "MANAGER")
+				.requestMatchers("/events/delete/*", "/books/add", "/books/update/*", "/books/delete/*", "/meetings/add",
+						"/meetings/update/*", "/meetings/delete/*", "/users/all", "/zoom-meetings/add",
+						"/zoom-meetings/delete/*", "/zoom-meetings/update/{meetingId}", "/roles/**", "/country/add",
+						"/medias/add", "/medias/update/*", "/medias/delete/*", "/admin/**", "/push/send-token",
+						"/push/send-to-user")
 				.hasRole("ADMIN")
 
-				.requestMatchers("/booking/add", "/booking/{bookingId}", "/booking/user/{userId}", "/booking/update/*",
+				.requestMatchers("/booking/add", "/booking/{bookingId}", "/booking/user/{userId}",
 						"/users/update/*", "/users/{userId}", "/users/delete/*", "/booking/isUserBooked",
 						"/booking/delete/{bookingId}", "/dependent/update/{dependentId}", "/dependent/delete/**",
 						"/actuator/quartz/jobs", "/actuator/quartz/jobs/DEFAULT/**", "/push/manual-trigger")
-				.hasAnyRole("USER", "ADMIN").and()
+				.hasAnyRole("USER", "MANAGER", "ADMIN").and()
 
 				.anonymous(anonymous -> anonymous
 						.authorities(Collections.singletonList(new SimpleGrantedAuthority("ROLE_APPLICATION"))))
 				.sessionManagement(management -> management.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 				.addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
 		return http.build();
-	}
-
-	@Bean
-	CorsConfigurationSource corsConfigurationSource() {
-	    CorsConfiguration configuration = new CorsConfiguration();
-
-	    configuration.setAllowedOriginPatterns(List.of("http://localhost:5173"));
-	    configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS"));
-	    configuration.setAllowedHeaders(List.of("*")); 
-	    configuration.setAllowCredentials(true);
-
-	    UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
-	    source.registerCorsConfiguration("/**", configuration);
-
-	    return source;
 	}
 
 }

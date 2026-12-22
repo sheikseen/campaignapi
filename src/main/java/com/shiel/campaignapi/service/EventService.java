@@ -99,7 +99,7 @@ public class EventService {
 				return eventRepository.save(event);
 			} else {
 				logger.warn("Event not found with ID: {}", eventDto.getEventId());
-				throw new RuntimeException("Event not found with id " + eventDto.getEventId());
+				return null;
 			}
 		} catch (Exception e) {
 			logger.error("Error updating event: {}", eventDto, e);
@@ -127,7 +127,7 @@ public class EventService {
 
 	}
 
-	private EventDto mapToEventDto(Event event) {
+	public EventDto mapToEventDto(Event event) {
 		EventDto eventDto = new EventDto();
 		eventDto.setEventId(event.getEventId());
 		eventDto.setTitle(event.getTitle());
@@ -184,6 +184,8 @@ public class EventService {
 	        );
 
 	        for (Booking booking : bookingsToUpdate) {
+	            // COMPLETED hides whether the booker was coming, so keep that before the status changes.
+	            booking.setSelfAttending(booking.isBookerAttending());
 	            booking.setBookingStatus(Booking.BookingStatus.COMPLETED);
 	        }
 	        bookingRepository.saveAll(bookingsToUpdate);

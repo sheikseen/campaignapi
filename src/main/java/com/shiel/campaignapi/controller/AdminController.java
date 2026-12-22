@@ -1,0 +1,125 @@
+package com.shiel.campaignapi.controller;
+
+import java.io.IOException;
+import java.util.List;
+import java.util.Map;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.multipart.MultipartFile;
+import com.shiel.campaignapi.entity.ActivityLog;
+import com.shiel.campaignapi.entity.ActivityLog.Action;
+import com.shiel.campaignapi.entity.ZoomMeetings;
+import com.shiel.campaignapi.service.ActivityLogService;
+import com.shiel.campaignapi.service.ImageService;
+import com.shiel.campaignapi.service.ZoomMeetingService;
+import java.time.LocalDate;
+
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.web.PageableDefault;
+import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+import com.shiel.campaignapi.dto.AttendanceDto;
+import com.shiel.campaignapi.dto.BookingDto;
+import com.shiel.campaignapi.dto.EventDto;
+import com.shiel.campaignapi.dto.PageResponse;
+import com.shiel.campaignapi.dto.RevenueReportDto;
+import com.shiel.campaignapi.dto.SignupUserDto;
+import com.shiel.campaignapi.entity.Booking;
+import com.shiel.campaignapi.entity.Event;
+import com.shiel.campaignapi.entity.User;
+import com.shiel.campaignapi.service.AdminService;
+import com.shiel.campaignapi.service.BookingService;
+
+/** For the dashboard only. SecurityConfiguration opens events, bookings and images to managers; the rest is for admins. */
+@RestController
+@RequestMapping("/admin")
+public class AdminController {
+	private final AdminService adminService;
+	private final BookingService bookingService;
+	private final ZoomMeetingService zoomMeetingService;
+	private final ImageService imageService;
+	private final ActivityLogService activityLog;
+
+	public AdminController(AdminService adminService, BookingService bookingService,
+			ZoomMeetingService zoomMeetingService, ImageService imageService, ActivityLogService activityLog) {
+		this.adminService = adminService;
+		this.bookingService = bookingService;
+		this.zoomMeetingService = zoomMeetingService;
+		this.imageService = imageService;
+		this.activityLog = activityLog;
+	}
+
+	@GetMapping("/users")
+	public PageResponse<SignupUserDto> getUsers(@RequestParam(required = false) String q,
+			@RequestParam(required = false) String role, @RequestParam(required = false) User.UserStatus status,
+			@PageableDefault(size = 20, sort = "userId", direction = Sort.Direction.DESC) Pageable pageable) {
+		return adminService.findUsers(q, role, status, pageable);
+	}
+
+	@GetMapping("/events")
+	public PageResponse<EventDto> getEvents(@RequestParam(required = false) String q,
+			@RequestParam(required = false) Event.EventStatus status,
+			@PageableDefault(size = 20, sort = "eventId", direction = Sort.Direction.DESC) Pageable pageable) {
+		return adminService.findEvents(q, status, pageable);
+	}
+
+	@GetMapping("/bookings")
+	public PageResponse<BookingDto> getBookings(@RequestParam(required = false) String q,
+			@RequestParam(required = false) Long eventId, @RequestParam(required = false) Booking.BookingStatus status,
+			@PageableDefault(size = 20, sort = "bookingId", direction = Sort.Direction.DESC) Pageable pageable) {
+		return adminService.findBookings(q, eventId, status, pageable);
+	}
+
+	@GetMapping("/events/{eventId}/attendance-report")
+	public AttendanceDto getAttendanceReport(@PathVariable Long eventId) {
+		return bookingService.getAttendance(eventId);
+	}
+
+	@GetMapping("/events/{eventId}/attendance-report.csv")
+	public ResponseEntity<String> downloadAttendanceCsv(@PathVariable Long eventId) {
+		return ResponseEntity.ok()
+				.header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=attendance-event-" + eventId + ".csv")
+				.header(HttpHeaders.CONTENT_TYPE, "text/csv;charset=UTF-8")
+				.body(adminService.getAttendanceCsv(eventId));
+	}
+
+	/** Includes the meetings that are switched off, which /zoom-meetings/all leaves out. */
+	@GetMapping("/zoom-meetings")
+	public List<ZoomMeetings> getZoomMeetings() {
+		return zoomMeetingService.findAllMeetings();
+	}
+
+	@PostMapping("/zoom-meetings/{meetingId}/active")
+	public ZoomMeetings setZoomMeetingActive(@PathVariable Integer meetingId, @RequestParam boolean active) {
+		ZoomMeetings meeting = zoomMeetingService.setActive(meetingId, active);
+		activityLog.record(active ? Action.ZOOM_SWITCHED_ON : Action.ZOOM_SWITCHED_OFF, meetingId, meeting.getPlace());
+		return meeting;
+	}
+
+	@PostMapping("/images")
+	public Map<String, String> uploadImage(@RequestParam MultipartFile file) throws IOException {
+		return Map.of("url", imageService.save(file));
+	}
+
+	/** type is the start of an action: EVENT, BOOKING, USER, BOOK, MEETING or ZOOM. */
+	@GetMapping("/activity")
+	public PageResponse<ActivityLog> getActivity(@RequestParam(required = false) String q,
+			@RequestParam(required = false) String type,
+			@PageableDefault(size = 20, sort = "activityId", direction = Sort.Direction.DESC) Pageable pageable) {
+		return adminService.findActivity(q, type, pageable);
+	}
+
+	@GetMapping("/reports/revenue")
+	public RevenueReportDto getRevenue(@RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+			@RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+			@RequestParam(defaultValue = "day") String groupBy) {
+		return adminService.getRevenue(from, to, groupBy);
+	}
+}

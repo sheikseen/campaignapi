@@ -4,12 +4,14 @@ import java.math.BigDecimal;
 import java.util.Optional;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
 
+import com.shiel.campaignapi.config.CurrentUser;
 import com.shiel.campaignapi.dto.DependentDto;
 import com.shiel.campaignapi.entity.Booking;
 import com.shiel.campaignapi.entity.Dependent;
-import com.shiel.campaignapi.entity.Event;
 import com.shiel.campaignapi.repository.BookingRepository;
 import com.shiel.campaignapi.repository.DependentRepository;
 import com.shiel.campaignapi.repository.EventRepository;
@@ -34,6 +36,7 @@ public class DependentsService {
 			Optional<Dependent> dependentOptional = dependentRepository.findById(dependentDto.getDependentId());
 			if (dependentOptional.isPresent()) {
 				Dependent dependent = dependentOptional.get();
+				CurrentUser.requireSelfOrAdmin(dependent.getUserId().getUserId());
 
 				dependent.setName(dependentDto.getName());
 				dependent.setPhone(dependentDto.getPhone());
@@ -44,10 +47,10 @@ public class DependentsService {
 
 				return dependentRepository.save(dependent);
 			} else {
-				throw new RuntimeException("Dependent not found with id " + dependentDto.getDependentId());
+				return null;
 			}
 		} catch (Exception e) {
-			return null;
+			throw new RuntimeException("Error updating dependent", e);
 		}
 	}
 
@@ -55,7 +58,9 @@ public class DependentsService {
 	public DependentDto deleteDependentById(@Valid Long dependentId) {
 		try {
 			Dependent dependent = dependentRepository.findById(dependentId)
-					.orElseThrow(() -> new RuntimeException("Dependent not found with ID: " + dependentId));
+					.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
+							"Dependent not found with ID: " + dependentId));
+			CurrentUser.requireSelfOrAdmin(dependent.getUserId().getUserId());
 
 			Booking booking = dependent.getBookingId();
 
@@ -64,13 +69,7 @@ public class DependentsService {
 				booking.getDependents().remove(dependent);
 				booking.setDependentCount(booking.getDependents().size());
 				
-				BigDecimal amountToSubtract = BigDecimal.ZERO;
-				
-				if (dependent.getAge() > 7 && dependent.getAge() <= 12) {
-					amountToSubtract = booking.getEventId().getChildAmount();
-				} else if (dependent.getAge() > 12) {
-					amountToSubtract = booking.getEventId().getAdultAmount();
-				}
+				BigDecimal amountToSubtract = booking.getEventId().feeForAge(dependent.getAge());
 
 				booking.setTotalAmount(booking.getTotalAmount().subtract(amountToSubtract));
 
@@ -78,11 +77,7 @@ public class DependentsService {
 						&& booking.getDependents().isEmpty()) {
 					booking.setBookingStatus(Booking.BookingStatus.CANCELLED);
 				}
-				Event event = booking.getEventId();
-				int updatedSeats = Math.max(0, event.getSeatsBooked() - 1);
-				event.setSeatsBooked(updatedSeats);
-				
-				eventRepository.save(event);
+				eventRepository.releaseSeat(booking.getEventId().getEventId());
 				bookingRepository.save(booking);
 			}
 			

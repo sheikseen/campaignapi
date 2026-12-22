@@ -1,5 +1,7 @@
 package com.shiel.campaignapi.dto;
 
+import java.time.LocalDateTime;
+
 import com.shiel.campaignapi.entity.Dependent.Relation;
 
 public class DependentDto {
@@ -13,6 +15,16 @@ public class DependentDto {
 	public Long bookingId;
 	public Relation relation;
 	
+
+	private LocalDateTime checkedInAt;
+
+	public LocalDateTime getCheckedInAt() {
+		return checkedInAt;
+	}
+
+	public void setCheckedInAt(LocalDateTime checkedInAt) {
+		this.checkedInAt = checkedInAt;
+	}
 
 	public Long getDependentId() {
 		return dependentId;

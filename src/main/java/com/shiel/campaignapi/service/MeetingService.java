@@ -69,7 +69,7 @@ public class MeetingService {
 				return meetingRepository.save(meeting);
 			} else {
 				logger.warn("Meeting not found with ID: {}", meetingDto.getMeetingId());
-				throw new RuntimeException("Meeting not found with id " + meetingDto.getMeetingId());
+				return null;
 			}
 
 		} catch (Exception e) {

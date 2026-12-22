@@ -9,6 +9,8 @@ import java.util.List;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
+
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -56,6 +58,16 @@ public class Booking implements Serializable {
 
 	@Column(name = "paymentlink")
 	private String paymentLink;
+
+	@Column(name = "checkedinat")
+	private LocalDateTime checkedInAt;
+
+	@Column(name = "cancelledat")
+	private LocalDateTime cancelledAt;
+
+	/** Null on bookings made before this column existed. Use isBookerAttending() to read it. */
+	@Column(name = "selfattending")
+	private Boolean selfAttending;
 
 	@ManyToOne
 	@JoinColumn(name = "userid", referencedColumnName = "userid")
@@ -212,6 +224,39 @@ public class Booking implements Serializable {
 
 	public void setDependents(List<Dependent> dependents) {
 		this.dependents = dependents;
+	}
+
+	public LocalDateTime getCheckedInAt() {
+		return checkedInAt;
+	}
+
+	public void setCheckedInAt(LocalDateTime checkedInAt) {
+		this.checkedInAt = checkedInAt;
+	}
+
+	public LocalDateTime getCancelledAt() {
+		return cancelledAt;
+	}
+
+	public void setCancelledAt(LocalDateTime cancelledAt) {
+		this.cancelledAt = cancelledAt;
+	}
+
+	public Boolean getSelfAttending() {
+		return selfAttending;
+	}
+
+	public void setSelfAttending(Boolean selfAttending) {
+		this.selfAttending = selfAttending;
+	}
+
+	/** Whether the person who booked has a seat, and not only their family. */
+	@JsonIgnore
+	public boolean isBookerAttending() {
+		return switch (bookingStatus) {
+		case CANCELLED, REJECTED, DEPENDENT -> false;
+		case PENDING, CONFIRMED, COMPLETED -> !Boolean.FALSE.equals(selfAttending);
+		};
 	}
 
 	public Booking() {

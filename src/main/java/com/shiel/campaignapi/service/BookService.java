@@ -80,7 +80,7 @@ public class BookService {
 				return bookRepository.save(book);
 			} else {
 				logger.warn("Book not found with ID: {}", bookDto.getBookId());
-				throw new RuntimeException("Book not found with id " + bookDto.getBookId());
+				return null;
 			}
 
 		} catch (Exception e) {

@@ -8,6 +8,7 @@ import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
+import com.shiel.campaignapi.config.CurrentUser;
 import com.shiel.campaignapi.dto.CountryDto;
 import com.shiel.campaignapi.dto.SignupUserDto;
 import com.shiel.campaignapi.entity.Country;
@@ -89,7 +90,7 @@ public class UserService {
 		Optional<User> optionalUser = userRepository.findById(userDto.getUserId());
 
 		if (optionalUser.isEmpty()) {
-			throw new RuntimeException("User not found with id " + userDto.getUserId());
+			throw new UserNotFoundException("No user found with ID: " + userDto.getUserId(), "User not found", 404);
 		}
 		User user = optionalUser.get();
 
@@ -113,7 +114,7 @@ public class UserService {
 
 		if (userDto.getCountryId() != null) {
 			Country country = countryRepository.findById(userDto.getCountryId().toString())
-					.orElseThrow(() -> new RuntimeException("Country not found with ID: " + userDto.getCountryId()));
+					.orElseThrow(() -> new IllegalArgumentException("Country not found with ID: " + userDto.getCountryId()));
 			user.setCountryId(country);
 		}
 
@@ -121,7 +122,7 @@ public class UserService {
 			user.setPassword(passwordEncoder.encode(userDto.getPassword()));
 		}
 
-		if (userDto.getRoles() != null) {
+		if (userDto.getRoles() != null && CurrentUser.isAdmin()) {
 			user.setRoles(userDto.getRoles());
 		}
 
@@ -136,7 +137,7 @@ public class UserService {
 		return mapUserToDto(user);
 	}
 
-	private SignupUserDto mapUserToDto(User user) {
+	public SignupUserDto mapUserToDto(User user) {
 		SignupUserDto dto = new SignupUserDto();
 		dto.setUserId(user.getUserId());
 		dto.setFullName(user.getFullName());
@@ -155,6 +156,7 @@ public class UserService {
 		dto.setGender(user.getGender());
 		dto.setPlace(user.getPlace());
 		dto.setRoles(user.getRoles());
+		dto.setStatus(user.getStatus());
 		return dto;
 	}
 

@@ -4,6 +4,7 @@ import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.http.HttpStatus;
 import org.springframework.lang.NonNull;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
@@ -11,9 +12,11 @@ import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
+import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.web.authentication.WebAuthenticationDetailsSource;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.HandlerExceptionResolver;
 import org.springframework.security.core.authority.AuthorityUtils;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -24,6 +27,7 @@ import com.shiel.campaignapi.repository.UserRepository;
 import com.shiel.campaignapi.service.JwtService;
 
 import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.JwtException;
 
 import java.io.IOException;
 import java.util.List;
@@ -62,15 +66,22 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 			
 			final Long userId = claims.get("userId", Long.class);
 			final String fullName = claims.get("fullName", String.class);
-			final String role = claims.get("roleName", String.class);
 			final String email = jwtService.extractUsername(jwt);
 
 			Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
 
 			if (email != null && authentication == null) {
 				UserDetails userDetails = this.userDetailsService.loadUserByUsername(email);
-				
+
+				if (userDetails instanceof User user && user.getStatus() == User.UserStatus.DEACTIVATED) {
+					throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "This account has been deactivated.");
+				}
+
 				if (jwtService.isTokenValid(jwt, userDetails)) {
+					// The current role, not the one in the token: tokens last for months, and a role can be taken away.
+					final String role = userDetails instanceof User user && !user.getRoles().isEmpty()
+							? user.getRoles().get(0).getRoleName()
+							: "ROLE_USER";
 /*
 					User user = userRepository.findByEmail(email)
 							.orElseThrow(() -> new RuntimeException("User not found: " + email));
@@ -93,9 +104,16 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 				}
 			}
 
-			filterChain.doFilter(request, response);
+		} catch (JwtException | IllegalArgumentException | UsernameNotFoundException exception) {
+			handlerExceptionResolver.resolveException(request, response, null,
+					new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Your session is not valid. Please sign in again."));
+			return;
 		} catch (Exception exception) {
 			handlerExceptionResolver.resolveException(request, response, null, exception);
+			return;
 		}
+
+		// Outside the try: errors from controllers are not sign-in errors.
+		filterChain.doFilter(request, response);
 	}
 }

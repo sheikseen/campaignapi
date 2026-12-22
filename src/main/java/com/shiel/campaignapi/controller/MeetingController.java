@@ -1,5 +1,7 @@
 package com.shiel.campaignapi.controller;
 
+import com.shiel.campaignapi.entity.ActivityLog.Action;
+import com.shiel.campaignapi.service.ActivityLogService;
 import java.util.List;
 
 import org.springframework.beans.factory.annotation.Autowired;
@@ -27,12 +29,16 @@ public class MeetingController {
 	MeetingService meetingService;
 
 
+	@Autowired
+	ActivityLogService activityLog;
+
 	@PostMapping("/add")
 	public ResponseEntity<?> addMeeting(@RequestBody MeetingDto meetingDto) {
 		if (meetingService.existsByTitle(meetingDto.getTitle())) {
 			return ResponseEntity.badRequest().body("Error: Title already Exist");
 		}
 		Meeting meetingid = meetingService.saveMeeting(meetingDto);
+		activityLog.record(Action.MEETING_ADDED, meetingid.getMeetingId(), meetingid.getTitle());
 		String message = String.format("Meeting registered successfully!", meetingid);
 		return ResponseEntity.ok(message);
 
@@ -66,6 +72,7 @@ public class MeetingController {
 		if (updatedMeeting == null) {
 			return ResponseEntity.status(HttpStatus.NOT_FOUND).body("Meeting Not found");
 		} else {
+			activityLog.record(Action.MEETING_UPDATED, meetingId, updatedMeeting.getTitle());
 			return ResponseEntity.ok().body(updatedMeeting);
 		}
 
@@ -79,8 +86,9 @@ public class MeetingController {
 		}
 		MeetingDto meeting = meetingService.deleteMeetingById(meetingId);
 		if (meeting == null) {
-			ResponseEntity.status(HttpStatus.NOT_FOUND).body("Meeting not found with ID: " + meetingId);
+			return ResponseEntity.status(HttpStatus.NOT_FOUND).body("Meeting not found with ID: " + meetingId);
 		}
+		activityLog.record(Action.MEETING_DELETED, meetingId, meeting.getTitle());
 		return ResponseEntity.ok().body("Meeting deleted successfully");
 
 	}

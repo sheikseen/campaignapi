@@ -1,6 +1,7 @@
 package com.shiel.campaignapi.entity;
 
 import java.io.Serializable;
+import java.time.LocalDateTime;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
 
@@ -42,6 +43,9 @@ public class Dependent implements Serializable {
 	@Column(name = "relation", nullable = false)
 	@Enumerated(EnumType.STRING)
 	private Relation relation;
+
+	@Column(name = "checkedinat")
+	private LocalDateTime checkedInAt;
 
 	@ManyToOne
 	@JoinColumn(name = "userid", referencedColumnName = "userid", nullable = true)
@@ -116,6 +120,14 @@ public class Dependent implements Serializable {
 		this.bookingId = bookingId;
 	}
 	
+
+	public LocalDateTime getCheckedInAt() {
+		return checkedInAt;
+	}
+
+	public void setCheckedInAt(LocalDateTime checkedInAt) {
+		this.checkedInAt = checkedInAt;
+	}
 
 	public String getPhone() {
 		return phone;

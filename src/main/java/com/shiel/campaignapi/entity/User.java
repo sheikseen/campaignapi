@@ -11,6 +11,8 @@ import org.hibernate.annotations.UpdateTimestamp;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
+
 import jakarta.persistence.*;
 
 @Table(name = "user")
@@ -74,6 +76,7 @@ public class User implements UserDetails {
 		return List.of();
 	}
 
+	@JsonIgnore
 	public String getPassword() {
 		return password;
 	}

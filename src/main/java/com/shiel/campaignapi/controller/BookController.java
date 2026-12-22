@@ -1,11 +1,16 @@
 package com.shiel.campaignapi.controller;
 
+import com.shiel.campaignapi.entity.ActivityLog.Action;
+import com.shiel.campaignapi.service.ActivityLogService;
 import java.util.Arrays;
 import java.util.List;
 import java.util.stream.Collectors;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -25,10 +30,14 @@ import jakarta.validation.Valid;
 @RestController
 @RequestMapping("/books")
 public class BookController {
+	private static final Logger logger = LoggerFactory.getLogger(BookController.class);
 
 	@Autowired
 	BookService bookService;
 
+
+	@Autowired
+	ActivityLogService activityLog;
 
 	@PostMapping("/add")
 	public ResponseEntity<?> addBook(@RequestBody BookDto bookDto) {
@@ -36,6 +45,7 @@ public class BookController {
 			return ResponseEntity.badRequest().body("Error: Title already Exist");
 		}
 		Book bookid = bookService.saveBook(bookDto);
+		activityLog.record(Action.BOOK_ADDED, bookid.getBookId(), bookid.getTitle());
 		String message = String.format("Book registered successfully!", bookid);
 		return ResponseEntity.ok(message);
 
@@ -44,7 +54,14 @@ public class BookController {
 	
 	@GetMapping("/all")
 	public ResponseEntity<?> getAllBook() {
-		List<Book> books = bookService.findAllBooks();
+		List<Book> books;
+		try {
+			books = bookService.findAllBooks();
+		} catch (Exception e) {
+			logger.error("Error finding books", e);
+			// Plain text on purpose: the mobile app's book admin screen crashes on a JSON object here.
+			return ResponseEntity.internalServerError().contentType(MediaType.TEXT_PLAIN).body("Books could not be loaded");
+		}
 		if (books.isEmpty()) {
 			return ResponseEntity.status(HttpStatus.NOT_FOUND).body("No Books Found");
 		} else {
@@ -69,6 +86,7 @@ public class BookController {
 		if (updatedBook == null) {
 			return ResponseEntity.status(HttpStatus.NOT_FOUND).body("Book Not found");
 		} else {
+			activityLog.record(Action.BOOK_UPDATED, bookId, updatedBook.getTitle());
 			return ResponseEntity.ok().body(updatedBook);
 		}
 
@@ -82,8 +100,9 @@ public class BookController {
 		}
 		BookDto book = bookService.deleteBookById(bookId);
 		if (book == null) {
-			ResponseEntity.status(HttpStatus.NOT_FOUND).body("Book not found with ID: " + bookId);
+			return ResponseEntity.status(HttpStatus.NOT_FOUND).body("Book not found with ID: " + bookId);
 		}
+		activityLog.record(Action.BOOK_DELETED, bookId, book.getTitle());
 		return ResponseEntity.ok().body("Book deleted successfully");
 
 	}

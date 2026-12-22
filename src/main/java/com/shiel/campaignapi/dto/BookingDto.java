@@ -24,6 +24,9 @@ public class BookingDto {
 	private EventDto event;
 	public List<DependentDto> dependents;
 	private boolean isBooked; 
+	private LocalDateTime checkedInAt;
+	private LocalDateTime cancelledAt;
+	private Boolean selfAttending;
 	
 	@JsonProperty("isBookingForSelf")
 	private boolean isBookingForSelf;
@@ -42,6 +45,30 @@ public class BookingDto {
 
 	public void setBookingForSelf(boolean bookingForSelf) {
 		this.isBookingForSelf = bookingForSelf;
+	}
+
+	public LocalDateTime getCheckedInAt() {
+		return checkedInAt;
+	}
+
+	public void setCheckedInAt(LocalDateTime checkedInAt) {
+		this.checkedInAt = checkedInAt;
+	}
+
+	public LocalDateTime getCancelledAt() {
+		return cancelledAt;
+	}
+
+	public void setCancelledAt(LocalDateTime cancelledAt) {
+		this.cancelledAt = cancelledAt;
+	}
+
+	public Boolean getSelfAttending() {
+		return selfAttending;
+	}
+
+	public void setSelfAttending(Boolean selfAttending) {
+		this.selfAttending = selfAttending;
 	}
 
 	public Long getBookingId() {
