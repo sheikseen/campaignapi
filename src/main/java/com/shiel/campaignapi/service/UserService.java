@@ -14,6 +14,7 @@ import com.shiel.campaignapi.entity.Country;
 import com.shiel.campaignapi.entity.PasswordResetToken;
 import com.shiel.campaignapi.entity.User;
 import com.shiel.campaignapi.exception.UserBadCredential;
+import com.shiel.campaignapi.exception.UserBadRequest;
 import com.shiel.campaignapi.exception.UserIllegalArgumentException;
 import com.shiel.campaignapi.exception.UserNotFoundException;
 import com.shiel.campaignapi.repository.CountryRepository;
@@ -92,24 +93,29 @@ public class UserService {
 		}
 		User user = optionalUser.get();
 
+		if (userDto.getAge() % 1 != 0) {
+			throw new UserBadCredential("Decimal values are not allowed", "Check the age given", 400);
+		}
+
+		if (userRepository.existsByEmail(userDto.getEmail()) && !user.getEmail().equals(userDto.getEmail())) {
+			throw new UserBadRequest("Email already in use", "Try a different email", 400);
+		}
+
+		if (userRepository.existsByPhone(userDto.getPhone()) && !user.getPhone().equals(userDto.getPhone())) {
+			throw new UserBadCredential("Phone number already in use", "Try a different phone number", 400);
+		}
 		user.setPlace(userDto.getPlace());
 		user.setEmail(userDto.getEmail());
 		user.setFullName(userDto.getFullName());
+		user.setPhone(userDto.getPhone());
+		user.setAge(userDto.getAge());
+		user.setGender(userDto.getGender());
 
 		if (userDto.getCountryId() != null) {
 			Country country = countryRepository.findById(userDto.getCountryId().toString())
 					.orElseThrow(() -> new RuntimeException("Country not found with ID: " + userDto.getCountryId()));
 			user.setCountryId(country);
 		}
-
-		user.setPhone(userDto.getPhone());
-
-		if (userDto.getAge() % 1 != 0) {
-			throw new UserBadCredential("Decimal Values are not allowed", "Check the age given", 400);
-		}
-		user.setAge(userDto.getAge());
-
-		user.setGender(userDto.getGender());
 
 		if (userDto.getPassword() != null) {
 			user.setPassword(passwordEncoder.encode(userDto.getPassword()));

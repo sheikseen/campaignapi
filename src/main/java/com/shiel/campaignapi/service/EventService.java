@@ -8,19 +8,27 @@ import java.util.stream.Collectors;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import com.shiel.campaignapi.dto.EventDto;
+import com.shiel.campaignapi.entity.Booking;
 import com.shiel.campaignapi.entity.Event;
+import com.shiel.campaignapi.entity.Event.EventStatus;
+import com.shiel.campaignapi.repository.BookingRepository;
 import com.shiel.campaignapi.repository.EventRepository;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class EventService {
-
+	@Autowired
 	private final EventRepository eventRepository;
+	private final BookingRepository bookingRepository;
 	private static final Logger logger = LoggerFactory.getLogger(EventService.class);
 
-	public EventService(EventRepository eventRepository) {
+	public EventService(EventRepository eventRepository, BookingRepository bookingRepository) {
 		this.eventRepository = eventRepository;
+		this.bookingRepository = bookingRepository;
 	}
 
 	public String saveEvent(EventDto eventDto) {
@@ -39,8 +47,10 @@ public class EventService {
 			event.setStatus(Event.EventStatus.CREATED);
 			event.setMap(eventDto.getMap());
 			event.setImage(eventDto.getImage());
+			
 			Event save = eventRepository.save(event);
 			return save.getEventId().toString();
+			
 		} catch (Exception e) {
 			logger.error("Error saving event: {}", eventDto, e);
 			throw new RuntimeException("Error saving event", e);
@@ -147,6 +157,7 @@ public class EventService {
 	}
 
 	public boolean isValidDate(Date startDate, Date endDate) {
+
 		logger.info("Validating dates: startDate={}, endDate={}", startDate, endDate);
 		try {
 			Date today = new Date();
@@ -157,4 +168,26 @@ public class EventService {
 			throw new RuntimeException("Error validating dates", e);
 		}
 	}
+	@Scheduled(cron = "0 0 * * * *")
+	@Transactional
+	public void updateEventStatuses() {
+	    Date now = new Date(); // java.util.Date
+	    List<Event> pastEvents = eventRepository.findByEndDateBeforeAndStatusNot(now, EventStatus.COMPLETED);
+
+	    for (Event event : pastEvents) {
+	        event.setStatus(EventStatus.COMPLETED);
+	        eventRepository.save(event);
+
+	        List<Booking> bookingsToUpdate = bookingRepository.findByEventIdAndBookingStatusIn(
+	            event,
+	            List.of(Booking.BookingStatus.CONFIRMED, Booking.BookingStatus.DEPENDENT)
+	        );
+
+	        for (Booking booking : bookingsToUpdate) {
+	            booking.setBookingStatus(Booking.BookingStatus.COMPLETED);
+	        }
+	        bookingRepository.saveAll(bookingsToUpdate);
+	    }
+	}
+
 }

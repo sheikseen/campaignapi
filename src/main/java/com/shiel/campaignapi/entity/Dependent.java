@@ -27,6 +27,9 @@ public class Dependent implements Serializable {
 	@Column(name = "name", nullable = false)
 	private String name;
 
+	@Column(name = "phone",nullable = true)
+	private String phone;
+
 	@Column(name = "place", nullable = false)
 	private String place;
 
@@ -44,11 +47,10 @@ public class Dependent implements Serializable {
 	@JoinColumn(name = "userid", referencedColumnName = "userid", nullable = true)
 	private User userId;
 
-	@ManyToOne 
+	@ManyToOne
 	@JsonIgnore
 	@JoinColumn(name = "bookingid", referencedColumnName = "bookingid", nullable = true)
 	private Booking bookingId;
-
 
 	public Long getDependentId() {
 		return dependentId;
@@ -113,19 +115,33 @@ public class Dependent implements Serializable {
 	public void setBookingId(Booking bookingId) {
 		this.bookingId = bookingId;
 	}
+	
 
-	public Dependent(Long dependentId, String name, String place, Integer age, String gender, User userId,
-			Booking bookingId, Relation relation) {
+	public String getPhone() {
+		return phone;
+	}
+
+	public void setPhone(String phone) {
+		this.phone = phone;
+	}
+
+
+
+	public Dependent(Long dependentId, String name, String phone, String place, Integer age, String gender,
+			Relation relation, User userId, Booking bookingId) {
 		super();
 		this.dependentId = dependentId;
 		this.name = name;
+		this.phone = phone;
 		this.place = place;
 		this.age = age;
 		this.gender = gender;
+		this.relation = relation;
 		this.userId = userId;
 		this.bookingId = bookingId;
-		this.relation = relation;
 	}
+
+
 
 	public enum Relation {
 		FATHER, MOTHER, WIFE, HUSBAND, DAUGHTER, SON, SISTER, BROTHER

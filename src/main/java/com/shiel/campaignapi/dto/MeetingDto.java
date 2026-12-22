@@ -1,7 +1,9 @@
 package com.shiel.campaignapi.dto;
 
+import com.shiel.campaignapi.entity.Meeting;
+
 public class MeetingDto {
-	
+
 	private Long meetingId;
 	private String title;
 	private String place;
@@ -9,10 +11,12 @@ public class MeetingDto {
 	private String day;
 	private String map;
 	private String image;
+	private Meeting.Category category;
 
 	public MeetingDto() {
-		
+
 	}
+
 	public Long getMeetingId() {
 		return meetingId;
 	}
@@ -52,17 +56,30 @@ public class MeetingDto {
 	public void setDay(String day) {
 		this.day = day;
 	}
+
 	public String getMap() {
 		return map;
 	}
+
 	public void setMap(String map) {
 		this.map = map;
 	}
+
 	public String getImage() {
 		return image;
 	}
+
 	public void setImage(String image) {
 		this.image = image;
 	}
-               
+
+	public Meeting.Category getCategory() {
+		return category;
+	}
+
+	public void setCategory(Meeting.Category category) {
+		this.category = category;
+	}
+
+	
 }

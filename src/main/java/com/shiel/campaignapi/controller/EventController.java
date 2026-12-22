@@ -1,6 +1,8 @@
 package com.shiel.campaignapi.controller;
 
+import java.util.Arrays;
 import java.util.List;
+import java.util.stream.Collectors;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
@@ -15,6 +17,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.shiel.campaignapi.dto.EventDto;
 import com.shiel.campaignapi.entity.Event;
+import com.shiel.campaignapi.entity.Event.EventStatus;
 import com.shiel.campaignapi.service.EventService;
 
 import jakarta.validation.Valid;
@@ -107,5 +110,12 @@ public class EventController {
 		}
 		return ResponseEntity.ok().body("Event deleted successfully");
 	}
+	 @GetMapping("/status")
+	    public ResponseEntity<List<String>> getAllBookTypes() {
+	        List<String> types = Arrays.stream(EventStatus.values())
+	                                   .map(Enum::name)
+	                                   .collect(Collectors.toList());
+	        return ResponseEntity.ok(types);
+	    }
 
 }

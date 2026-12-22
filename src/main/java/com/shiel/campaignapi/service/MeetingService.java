@@ -34,6 +34,7 @@ public class MeetingService {
 			meeting.setDay(meetingDto.getDay());
 			meeting.setMap(meetingDto.getMap());
 			meeting.setImage(meetingDto.getImage());
+			meeting.setCategory(meetingDto.getCategory());
 			return meetingRepository.save(meeting);
 		} catch (Exception e) {
 			logger.error("Error saving meeting: {}", meetingDto, e);
@@ -64,6 +65,7 @@ public class MeetingService {
 				meeting.setDay(meetingDto.getDay());
 				meeting.setMap(meetingDto.getMap());
 				meeting.setImage(meetingDto.getImage());
+				meeting.setCategory(meetingDto.getCategory());
 				return meetingRepository.save(meeting);
 			} else {
 				logger.warn("Meeting not found with ID: {}", meetingDto.getMeetingId());
@@ -109,6 +111,7 @@ public class MeetingService {
 		meetingDto.setDay(meeting.getDay());
 		meetingDto.setMap(meeting.getMap());
 		meetingDto.setImage(meeting.getImage());
+		meetingDto.setCategory(meeting.getCategory());
 		return meetingDto;
 
 	}

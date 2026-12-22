@@ -1,10 +1,11 @@
-package com.shiel.campaignapi.entity;
+ package com.shiel.campaignapi.entity;
 
 import java.io.Serializable;
 import java.util.Date;
 
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
+
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -38,6 +39,9 @@ public class Meeting implements Serializable {
 	@Column(name = "map")
 	private String map;
 
+	@Column(name = "category", nullable = true)
+	private Category category;
+	
 	@Column(name = "image")
 	private String image;
 
@@ -120,16 +124,29 @@ public class Meeting implements Serializable {
 	public void setImage(String image) {
 		this.image = image;
 	}
+	
+	
 
-	public Meeting(Long meetingId, String title, String place, String description, String day, Date createdAt,
-			Date updatedAt, String map, String image) {
+	public Category getCategory() {
+		return category;
+	}
 
+	public void setCategory(Category category) {
+		this.category = category;
+	}
+
+	
+
+	public Meeting(Long meetingId, String title, String place, String description, String day, String map,
+			Category category, String image, Date createdAt, Date updatedAt) {
+		super();
 		this.meetingId = meetingId;
 		this.title = title;
 		this.place = place;
 		this.description = description;
 		this.day = day;
 		this.map = map;
+		this.category = category;
 		this.image = image;
 		this.createdAt = createdAt;
 		this.updatedAt = updatedAt;
@@ -138,4 +155,11 @@ public class Meeting implements Serializable {
 	public Meeting() {
 	}
 
+	public enum Category{
+		SHIEL,
+		LEADERS,
+		OTHERS
+		
+	}
+	
 }

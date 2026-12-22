@@ -27,20 +27,26 @@ public class SecurityConfiguration {
 
 	@Bean
 	public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
-		http.csrf(csrf -> csrf.disable()).authorizeHttpRequests()
-				.requestMatchers("/auth/**", "/events/all", "/meetings/all", "/meetings/{meetingId}",
-						"/events/{eventId}", "/zoom-meetings/all", "/zoom-meetings/{meetingId}",
-						"/users/forgot-password", "/users/reset-password", "/country/all", "otp/generate")
+		http
+		 
+		.csrf(csrf -> csrf.disable()).authorizeHttpRequests()
+				.requestMatchers("/auth/**", "/events/all", "/meetings/all", "/meetings/{meetingId}", "/books/all",
+						"/books/{bookId}", "/medias/{mediaId}", "/events/{eventId}", "/zoom-meetings/all",
+						"/zoom-meetings/{meetingId}", "/users/forgot-password", "/users/reset-password", "/country/all",
+						"otp/generate", "/push/save-token", "/push/send-token", "/push/send-to-user","/books/types","/events/status",
+						"/push/get-all-tokens")
 				.permitAll()
-				.requestMatchers("/events/add", "/events/update/*", "/events/delete/*", "/meetings/add",
-						"/meetings/update/*", "/meetings/delete/*", "/booking/all", "/users/all",
-						"/booking/event/{eventId}", "/zoom-meetings/add", "/zoom-meetings/delete/*",
-						"/zoom-meetings/update/*", "/roles/**", "/country/add", "/booking/download/{eventId}")
+				.requestMatchers("/events/add", "/events/update/*", "/events/delete/*", "/books/add", "/books/update/*",
+						"/books/delete/*", "/meetings/add", "/meetings/update/*", "/meetings/delete/*", "/booking/all",
+						"/users/all", "/booking/event/{eventId}", "/zoom-meetings/add", "/zoom-meetings/delete/*",
+						"/zoom-meetings/update/{meetingId}", "/roles/**", "/country/add", "/booking/download/{eventId}",
+						"/medias/add", "/medias/update/*", "/medias/delete/*")
 				.hasRole("ADMIN")
 
 				.requestMatchers("/booking/add", "/booking/{bookingId}", "/booking/user/{userId}", "/booking/update/*",
 						"/users/update/*", "/users/{userId}", "/users/delete/*", "/booking/isUserBooked",
-						"/booking/delete/{bookingId}", "/dependent/update/{dependentId}", "/dependent/delete/**")
+						"/booking/delete/{bookingId}", "/dependent/update/{dependentId}", "/dependent/delete/**",
+						"/actuator/quartz/jobs", "/actuator/quartz/jobs/DEFAULT/**", "/push/manual-trigger")
 				.hasAnyRole("USER", "ADMIN").and()
 
 				.anonymous(anonymous -> anonymous
@@ -52,16 +58,17 @@ public class SecurityConfiguration {
 
 	@Bean
 	CorsConfigurationSource corsConfigurationSource() {
-		CorsConfiguration configuration = new CorsConfiguration();
+	    CorsConfiguration configuration = new CorsConfiguration();
 
-		configuration.setAllowedOrigins(List.of("http://localhost:8005"));
-		configuration.setAllowedMethods(List.of("GET", "POST"));
-		configuration.setAllowedHeaders(List.of("Authorization", "Content-Type"));
+	    configuration.setAllowedOriginPatterns(List.of("http://localhost:5173"));
+	    configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS"));
+	    configuration.setAllowedHeaders(List.of("*")); 
+	    configuration.setAllowCredentials(true);
 
-		UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
+	    UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
+	    source.registerCorsConfiguration("/**", configuration);
 
-		source.registerCorsConfiguration("/**", configuration);
-
-		return source;
+	    return source;
 	}
+
 }

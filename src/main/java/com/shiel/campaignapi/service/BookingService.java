@@ -4,6 +4,7 @@ import java.io.ByteArrayOutputStream;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -15,13 +16,23 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 
+import com.itextpdf.io.font.constants.StandardFonts;
+import com.itextpdf.kernel.colors.Color;
+import com.itextpdf.kernel.colors.ColorConstants;
+import com.itextpdf.kernel.colors.DeviceRgb;
+import com.itextpdf.kernel.font.PdfFontFactory;
 import com.itextpdf.kernel.pdf.PdfDocument;
 import com.itextpdf.kernel.pdf.PdfWriter;
+import com.itextpdf.kernel.pdf.canvas.draw.SolidLine;
 import com.itextpdf.layout.Document;
+import com.itextpdf.layout.element.AreaBreak;
 import com.itextpdf.layout.element.Cell;
+import com.itextpdf.layout.element.LineSeparator;
 import com.itextpdf.layout.element.Paragraph;
 import com.itextpdf.layout.element.Table;
+import com.itextpdf.layout.properties.AreaBreakType;
 import com.itextpdf.layout.properties.TextAlignment;
+import com.itextpdf.layout.properties.UnitValue;
 import com.shiel.campaignapi.dto.BookingDto;
 import com.shiel.campaignapi.dto.DependentDto;
 import com.shiel.campaignapi.dto.EventDto;
@@ -63,6 +74,8 @@ public class BookingService {
 	@Transactional
 	public Booking saveBooking(BookingDto bookingDto) {
 		try {
+			
+
 			logger.info("Starting booking process for event ID: {}", bookingDto.getEventId());
 
 			Event event = eventRepository.findById(bookingDto.getEventId().toString())
@@ -79,8 +92,24 @@ public class BookingService {
 			int newDependentsCount = (bookingDto.getDependents() != null) ? bookingDto.getDependents().size() : 0;
 
 			logger.debug("New dependents count: {}", newDependentsCount);
-
+			
+			int lastBookingNo = bookingRepository
+			        .findTopByEventIdOrderByBookingNoDesc(event)
+			        .map(b -> {
+			            try {
+			                // Example: "CAMP 007" -> extract "007"
+			                String numPart = b.getBookingNo().replace("CAMP", "").trim();
+			                return Integer.parseInt(numPart);
+			            } catch (NumberFormatException e) {
+			                return 0; // if format is wrong or no booking exists yet
+			            }
+			        })
+			        .orElse(0);
+			int nextBookingNo = lastBookingNo + 1;
+			String formattedBookingNo = String.format("CAMP %03d", nextBookingNo);
+			
 			int availableSeats = event.getSeats() - event.getSeatsBooked();
+		
 			if (availableSeats <= 0 || newDependentsCount > availableSeats) {
 
 				logger.error("Booking is full for this event. No more seats available.");
@@ -95,7 +124,6 @@ public class BookingService {
 			logger.debug("Is this a new booking: {}", isNewBooking);
 
 			BigDecimal totalAmount = BigDecimal.ZERO;
-
 			if (isNewBooking) {
 				// totalAmount = totalAmount.add(event.getAdultAmount());
 				booking = new Booking();
@@ -106,20 +134,21 @@ public class BookingService {
 				booking.setBookingDate(LocalDateTime.now());
 				booking.setUserId(currentUser);
 				booking.setEventId(event);
+				booking.setBookingNo(formattedBookingNo);
 
 				logger.info("Created new booking for user: {}", currentUser.getEmail());
 			}
 			if (isUserBookingForSelf) {
-				
-			    if (isNewBooking || !Booking.BookingStatus.CONFIRMED.equals(booking.getBookingStatus())) {
-			        totalAmount = totalAmount.add(event.getAdultAmount());
-			        booking.setBookingStatus(Booking.BookingStatus.CONFIRMED);
-			    }
-			    
+
+				if (isNewBooking || !Booking.BookingStatus.CONFIRMED.equals(booking.getBookingStatus())) {
+					totalAmount = totalAmount.add(event.getAdultAmount());
+					booking.setBookingStatus(Booking.BookingStatus.CONFIRMED);
+				}
+
 			} else {
-				 if (isNewBooking) {
-				        booking.setBookingStatus(Booking.BookingStatus.DEPENDENT);
-				    }
+				if (isNewBooking || Booking.BookingStatus.CANCELLED.equals(booking.getBookingStatus())) {
+					booking.setBookingStatus(Booking.BookingStatus.DEPENDENT);
+				}
 			}
 
 			List<Dependent> newDependents = new ArrayList<>();
@@ -127,20 +156,18 @@ public class BookingService {
 				for (DependentDto dependentDto : bookingDto.getDependents()) {
 					BigDecimal amount = BigDecimal.ZERO;
 
-					if (dependentDto.getAge() > 7 && dependentDto.getAge() <= 12) {
-						// totalAmount = totalAmount.add(event.getChildAmount());
-						amount = event.getChildAmount();
-
+					if (dependentDto.getAge() < 6) {
+					    amount = BigDecimal.ZERO; 
+					} else if (dependentDto.getAge() >= 6 && dependentDto.getAge() <= 12) {
+					    amount = event.getChildAmount(); 
 					} else if (dependentDto.getAge() > 12) {
-						// totalAmount = totalAmount.add(event.getAdultAmount());
-						amount = event.getAdultAmount();
-					}
-					if (dependentDto.getAge() < 7) {
-						amount = BigDecimal.ZERO;
+					    amount = event.getAdultAmount(); 
 					}
 
 					totalAmount = totalAmount.add(amount);
+
 				}
+				
 				List<Dependent> existingDependents = booking.getDependents() != null ? booking.getDependents()
 						: new ArrayList<>();
 
@@ -167,12 +194,9 @@ public class BookingService {
 									"Verify Husband's Age", 400);
 						}
 						if (relation == Relation.FATHER && dependentDto.getAge() <= currentUser.getAge()) {
-						
-							throw new UserIllegalArgumentException(
-									"Father's age must be greater than the user's age",
-									"Verify Father's Age",
-									400
-								);
+
+							throw new UserIllegalArgumentException("Father's age must be greater than the user's age",
+									"Verify Father's Age", 400);
 
 						}
 
@@ -198,6 +222,7 @@ public class BookingService {
 
 					Dependent dependent = new Dependent();
 					dependent.setName(dependentDto.getName());
+					dependent.setPhone(dependentDto.getPhone());
 					dependent.setPlace(dependentDto.getPlace());
 					dependent.setGender(dependentDto.getGender());
 					dependent.setAge(dependentDto.getAge());
@@ -238,7 +263,9 @@ public class BookingService {
 
 			logger.info("Booking saved with ID: {}", savedBooking.getBookingId());
 
-			int seatsToAdd = isNewBooking ? newDependentsCount + 1 : newDependentsCount;
+			int seatsToAdd = isNewBooking ? (isUserBookingForSelf ? newDependentsCount + 1 : newDependentsCount)
+					: newDependentsCount;
+
 			event.setSeatsBooked(event.getSeatsBooked() + seatsToAdd);
 			eventRepository.save(event);
 
@@ -247,11 +274,11 @@ public class BookingService {
 			return savedBooking;
 
 		} catch (UserIllegalArgumentException e) {
-		    logger.error("User input error: {}", e.getMessage(), e);
-		    throw e; // Let it propagate to the GlobalExceptionHandler
+			logger.error("User input error: {}", e.getMessage(), e);
+			throw e; // Let it propagate to the GlobalExceptionHandler
 		} catch (Exception e) {
-		    logger.error("Unexpected error: {}", e.getMessage(), e);
-		    throw new RuntimeException("Error saving booking: " + e.getMessage());
+			logger.error("Unexpected error: {}", e.getMessage(), e);
+			throw new RuntimeException("Error saving booking: " + e.getMessage());
 		}
 
 	}
@@ -264,6 +291,7 @@ public class BookingService {
 		for (Booking booking : bookings) {
 			BookingDto bookingDto = new BookingDto();
 			bookingDto.setBookingId(booking.getBookingId());
+			bookingDto.setBookingNo(booking.getBookingNo());			
 			bookingDto.setPaymentVia(booking.getPaymentVia());
 			bookingDto.setTotalAmount(booking.getTotalAmount());
 			bookingDto.setAmountPaid(booking.getAmountPaid());
@@ -353,6 +381,7 @@ public class BookingService {
 
 			BookingDto bookingDto = new BookingDto();
 			bookingDto.setBookingId(booking.getBookingId());
+			bookingDto.setBookingNo(booking.getBookingNo());			
 			bookingDto.setPaymentVia(booking.getPaymentVia());
 			bookingDto.setTotalAmount(booking.getTotalAmount());
 			bookingDto.setAmountPaid(booking.getAmountPaid());
@@ -367,6 +396,7 @@ public class BookingService {
 				DependentDto dependentDto = new DependentDto();
 
 				dependentDto.setDependentId(dependent.getDependentId());
+				dependentDto.setPhone(dependent.getPhone());
 				dependentDto.setName(dependent.getName());
 				dependentDto.setPlace(dependent.getPlace());
 				dependentDto.setAge(dependent.getAge());
@@ -443,7 +473,7 @@ public class BookingService {
 					.orElseThrow(() -> new RuntimeException("Booking not found with ID: " + bookingId));
 
 			boolean hasDependents = dependentRepository.existsByBookingId_BookingId(bookingId);
-		
+
 			if (hasDependents) {
 				booking.setBookingStatus(Booking.BookingStatus.DEPENDENT);
 				logger.info("Booking status set to DEPENDENT as dependents exist for booking ID: {}", bookingId);
@@ -452,9 +482,13 @@ public class BookingService {
 				logger.info("Booking cancelled successfully for booking ID: {}", bookingId);
 			}
 
-
 			BigDecimal amountToSubtract = booking.getEventId().getAdultAmount();
 			booking.setTotalAmount(booking.getTotalAmount().subtract(amountToSubtract));
+
+			Event event = booking.getEventId();
+			int updatedSeats = Math.max(0, event.getSeatsBooked() - 1);
+			event.setSeatsBooked(updatedSeats);
+			eventRepository.save(event);
 
 			return bookingRepository.save(booking);
 		} catch (Exception e) {
@@ -470,6 +504,7 @@ public class BookingService {
 
 			BookingDto bookingDto = new BookingDto();
 			bookingDto.setBookingId(booking.getBookingId());
+			bookingDto.setBookingNo(booking.getBookingNo());			
 			bookingDto.setPaymentVia(booking.getPaymentVia());
 			bookingDto.setTotalAmount(booking.getTotalAmount());
 			bookingDto.setAmountPaid(booking.getAmountPaid());
@@ -514,6 +549,7 @@ public class BookingService {
 				DependentDto dependentDto = new DependentDto();
 				dependentDto.setDependentId(dependent.getDependentId());
 				dependentDto.setName(dependent.getName());
+				dependentDto.setPhone(dependent.getPhone());
 				dependentDto.setPlace(dependent.getPlace());
 				dependentDto.setAge(dependent.getAge());
 				dependentDto.setGender(dependent.getGender());
@@ -541,66 +577,185 @@ public class BookingService {
 	}
 
 	public byte[] generateBookingsPdf(Long eventId) {
-		try (ByteArrayOutputStream outputStream = new ByteArrayOutputStream()) {
-			PdfWriter writer = new PdfWriter(outputStream);
-			PdfDocument pdfDocument = new PdfDocument(writer);
-			Document document = new Document(pdfDocument);
+	    try (ByteArrayOutputStream outputStream = new ByteArrayOutputStream()) {
 
-			Event event = eventRepository.findById(eventId.toString())
-					.orElseThrow(() -> new RuntimeException("Event not found"));
-			List<Booking> bookings = bookingRepository.findByEventId(event);
+	        PdfWriter writer = new PdfWriter(outputStream);
+	        PdfDocument pdfDocument = new PdfDocument(writer);
+	        Document document = new Document(pdfDocument);
 
-			document.add(new com.itextpdf.layout.element.Paragraph("SHIEL BIBLE HOME").setBold().setFontSize(16)
-					.setTextAlignment(TextAlignment.CENTER));
-			document.add(new Paragraph(" "));
-			document.add(new Paragraph(" "));
-			document.add(new Paragraph("Bookings List for " + event.getTitle()).setBold().setFontSize(15)
-					.setTextAlignment(TextAlignment.CENTER));
-			document.add(new Paragraph(" "));
+	        document.setMargins(20, 20, 20, 20);
+	        document.setFontSize(11);
+	        document.setFont(PdfFontFactory.createFont(StandardFonts.HELVETICA));
 
-			Table table = new Table(7);
-			table.addCell(new Cell().add(new Paragraph(" Name ")).setBold().setTextAlignment(TextAlignment.CENTER));
-			table.addCell(new Cell().add(new Paragraph(" Phone ")).setBold().setTextAlignment(TextAlignment.CENTER));
-			table.addCell(new Cell().add(new Paragraph(" age ")).setBold().setTextAlignment(TextAlignment.CENTER));
-			table.addCell(new Cell().add(new Paragraph(" Place ")).setBold().setTextAlignment(TextAlignment.CENTER));
-			table.addCell(new Cell().add(new Paragraph(" Gender ")).setBold().setTextAlignment(TextAlignment.CENTER));
-			table.addCell(
-					new Cell().add(new Paragraph(" Total Amount ")).setBold().setTextAlignment(TextAlignment.CENTER));
-			table.addCell(new Cell().add(new Paragraph(" Status ")).setBold().setTextAlignment(TextAlignment.CENTER));
+	        Event event = eventRepository.findById(eventId.toString())
+	                .orElseThrow(() -> new RuntimeException("Event not found"));
 
-			for (Booking booking : bookings) {
-				table.addCell(" " + booking.getUserId().getFullName() + " ");
-				table.addCell(" " + booking.getUserId().getPhone() + " ");
-				table.addCell(" " + String.valueOf(booking.getUserId().getAge()) + " ");
-				table.addCell(" " + booking.getUserId().getPlace() + " ");
-				table.addCell(" " + booking.getUserId().getGender() + " ");
-				table.addCell(" " + String.valueOf(booking.getTotalAmount()) + " ");
-				table.addCell(" " + booking.getBookingStatus().toString() + " ");
+	        List<Booking> bookings = bookingRepository.findByEventId(event);
 
-				// Add dependents for this booking
-				if (booking.getDependents() != null && !booking.getDependents().isEmpty()) {
-					Cell dependentCell = new Cell(1, 7).add(new Paragraph("Family Members"));
-					dependentCell.setBold().setTextAlignment(TextAlignment.CENTER);
-					table.addCell(dependentCell);
+	        int totalParticipants = 0;
+	        int totalGents = 0;
+	        int totalLadies = 0;
+	        int totalKids = 0;
 
-					for (Dependent dependent : booking.getDependents()) {
-						String dependentInfo = dependent.getName() + ",   Age: " + dependent.getAge() + ",   Relation: "
-								+ dependent.getRelation() + ",   Gender: " + dependent.getGender();
-						table.addCell(new Cell(1, 7).add(new Paragraph(dependentInfo)));
-					}
-				} else {
-					table.addCell(new Cell(1, 7).add(new Paragraph("No Family Members")));
-				}
+	        BigDecimal totalAmount = BigDecimal.ZERO;
+	        BigDecimal adultAmt = event.getAdultAmount() != null ? event.getAdultAmount() : BigDecimal.ZERO;
+	        BigDecimal childAmt = event.getChildAmount() != null ? event.getChildAmount() : BigDecimal.ZERO;
 
-				table.addCell(new Cell(1, 7).add(new Paragraph(" ")));
-			}
+	        // Title and heading
+	        document.add(new Paragraph("SHIEL BIBLE HOME")
+	                .setFontSize(20)
+	                .setBold()
+	                .setTextAlignment(TextAlignment.CENTER));
 
-			document.add(table);
+	        document.add(new Paragraph("Booking Report for: " + event.getTitle())
+	                .setFontSize(14)
+	                .setTextAlignment(TextAlignment.CENTER));
 
-			document.close();
-			return outputStream.toByteArray();
-		} catch (Exception e) {
-			throw new RuntimeException("Error generating PDF: " + e.getMessage(), e);
-		}
+	        document.add(new LineSeparator(new SolidLine()));
+	        document.add(new Paragraph(" "));
+
+	        // ✅ Collect all participants into one flat list
+	        List<Object> allParticipants = new ArrayList<>();
+
+	        for (Booking booking : bookings) {
+	            if (booking.getBookingStatus() == Booking.BookingStatus.CANCELLED) {
+	                continue;
+	            }
+
+	            User user = booking.getUserId();
+
+	            // ✅ Add USER only if needed
+	            // (Condition: user has NO dependents OR you explicitly want to include them)
+	            if (booking.getDependents() == null || booking.getDependents().isEmpty()) {
+
+	                allParticipants.add(user);
+	                totalParticipants++;
+
+	                int age = user.getAge();
+
+	                if ("Male".equalsIgnoreCase(user.getGender())) totalGents++;
+	                else if ("Female".equalsIgnoreCase(user.getGender())) totalLadies++;
+	                if (age < 12) totalKids++;
+
+	                if (age < 6) {
+	                    // free
+	                } else if (age <= 12) {
+	                    totalAmount = totalAmount.add(childAmt);
+	                } else {
+	                    totalAmount = totalAmount.add(adultAmt);
+	                }
+	            }
+
+	            // ✅ ALWAYS add dependents
+	            if (booking.getDependents() != null) {
+	                for (Dependent d : booking.getDependents()) {
+
+	                    allParticipants.add(d);
+	                    totalParticipants++;
+
+	                    int depAge = d.getAge() != null ? d.getAge() : 0;
+
+	                    if ("Male".equalsIgnoreCase(d.getGender())) totalGents++;
+	                    else if ("Female".equalsIgnoreCase(d.getGender())) totalLadies++;
+	                    if (depAge < 12) totalKids++;
+
+	                    if (depAge < 6) {
+	                        // free
+	                    } else if (depAge <= 12) {
+	                        totalAmount = totalAmount.add(childAmt);
+	                    } else {
+	                        totalAmount = totalAmount.add(adultAmt);
+	                    }
+	                }
+	            }
+	        }
+
+	        // ✅ Single alphabetical sort
+	        allParticipants.sort(Comparator.comparing(p -> {
+	            if (p instanceof User) {
+	                return Optional.ofNullable(((User) p).getFullName()).orElse("").toLowerCase();
+	            } else if (p instanceof Dependent) {
+	                return Optional.ofNullable(((Dependent) p).getName()).orElse("").toLowerCase();
+	            }
+	            return "";
+	        }));
+
+	        document.add(new Paragraph(" "));
+	        document.add(new Paragraph("Registration Details").setBold().setFontSize(14));
+	        document.add(new Paragraph(" "));
+
+	        // Booking Table Header
+	        Table table = new Table(UnitValue.createPercentArray(new float[]{1, 3, 3, 2, 3, 2, 3, 3}))
+	                .useAllAvailableWidth()
+	                .setMarginBottom(10);
+
+	        String[] headers = {"S.No", "Name", "Phone", "Age", "Place", "Gender", "Amount", "Status"};
+
+	        for (String header : headers) {
+	            table.addHeaderCell(new Cell()
+	                    .add(new Paragraph(header))
+	                    .setBackgroundColor(ColorConstants.LIGHT_GRAY)
+	                    .setTextAlignment(TextAlignment.CENTER)
+	                    .setBold());
+	        }
+
+	        // ✅ Iterate over sorted participants instead of bookings
+	        int serialNo = 1;
+	        Color bgColor = new DeviceRgb(240, 240, 255);
+
+	        for (Object participant : allParticipants) {
+	            if (participant instanceof User) {
+	                User user = (User) participant;
+	                BigDecimal userAmount = BigDecimal.ZERO;
+	                int userAge = user.getAge();
+
+	                if (userAge < 6) {
+	                    userAmount = BigDecimal.ZERO;
+	                } else if (userAge >= 6 && userAge <= 12) {
+	                    userAmount = childAmt;
+	                } else if (userAge > 12) {
+	                    userAmount = adultAmt;
+	                }
+
+	                table.addCell(new Cell().add(new Paragraph(String.valueOf(serialNo++))).setBackgroundColor(bgColor));
+	                table.addCell(new Cell().add(new Paragraph(user.getFullName() != null ? user.getFullName() : "")).setBackgroundColor(bgColor));
+	                table.addCell(new Cell().add(new Paragraph(user.getPhone() != null ? user.getPhone() : "")).setBackgroundColor(bgColor));
+	                table.addCell(new Cell().add(new Paragraph(String.valueOf(user.getAge()))).setBackgroundColor(bgColor));
+	                table.addCell(new Cell().add(new Paragraph(user.getPlace() != null ? user.getPlace() : "")).setBackgroundColor(bgColor));
+	                table.addCell(new Cell().add(new Paragraph(user.getGender() != null ? user.getGender() : "")).setBackgroundColor(bgColor));
+	                table.addCell(new Cell().add(new Paragraph("₹ " + userAmount)).setBackgroundColor(bgColor));
+	                table.addCell(new Cell().add(new Paragraph("CONFIRMED")).setBackgroundColor(bgColor));
+
+	            } else if (participant instanceof Dependent) {
+	                Dependent dep = (Dependent) participant;
+	                int depAge = dep.getAge() != null ? dep.getAge() : 0;
+	                BigDecimal depAmount = BigDecimal.ZERO;
+
+	                if (depAge > 12) depAmount = adultAmt;
+	                else if (depAge >= 8) depAmount = childAmt;
+
+	                table.addCell(new Cell().add(new Paragraph(String.valueOf(serialNo++))).setBackgroundColor(ColorConstants.WHITE));
+	                table.addCell(new Cell().add(new Paragraph(dep.getName() != null ? dep.getName() : "")).setBackgroundColor(ColorConstants.WHITE));
+	                table.addCell(new Cell().add(new Paragraph(dep.getPhone() != null ? dep.getPhone() : "")).setBackgroundColor(ColorConstants.WHITE));
+	                table.addCell(new Cell().add(new Paragraph(String.valueOf(depAge))).setBackgroundColor(ColorConstants.WHITE));
+	                table.addCell(new Cell().add(new Paragraph(dep.getPlace() != null ? dep.getPlace() : "")).setBackgroundColor(ColorConstants.WHITE));
+	                table.addCell(new Cell().add(new Paragraph(dep.getGender() != null ? dep.getGender() : "")).setBackgroundColor(ColorConstants.WHITE));
+	                table.addCell(new Cell().add(new Paragraph("₹ " + depAmount)).setBackgroundColor(ColorConstants.WHITE));
+	                table.addCell(new Cell().add(new Paragraph("Family")).setBackgroundColor(ColorConstants.WHITE));
+	            }
+	        }
+
+	        // ✅ Add table to document
+	        document.add(table);
+
+	        document.close();
+	        return outputStream.toByteArray();
+	    } catch (Exception e) {
+	        throw new RuntimeException("Error generating PDF", e);
+	    }
 	}
+
+
+	
+	
 }

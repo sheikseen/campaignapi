@@ -80,8 +80,15 @@ public class ZoomMeetingService {
 			zoomMeeting.setTime(meetingTime);
 			zoomMeeting.setTimeZone(timeZone);
 			zoomMeeting.setDistrict(zoomDto.getDistrict());
+			
+			  ZoomMeetings savedMeeting = zoomMeetingRepository.save(zoomMeeting);
+			
+			  meetingSchedulerService.scheduleMeetingNotification(
+	                    savedMeeting.getMeetingId(), savedMeeting.getPlace(), nextMeeting);
 
-			return zoomMeetingRepository.save(zoomMeeting);
+	            logger.info("✅ Notification scheduled for Meeting ID: {}", savedMeeting.getMeetingId());
+			
+	            return savedMeeting;
 
 		} catch (IllegalArgumentException e) {
 			logger.error("Validation error while saving Zoom meeting", e);

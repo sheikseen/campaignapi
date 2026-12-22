@@ -23,12 +23,15 @@ import jakarta.persistence.Table;
 
 @Table(name = "booking")
 @Entity
-public class Booking implements Serializable{
+public class Booking implements Serializable {
 	private static final long serialVersionUID = 1L;
 	@Id
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
 	@Column(name = "bookingid")
 	private Long bookingId;
+
+	@Column(name = "bookingno")
+	private String bookingNo;
 
 	@Column(name = "dependentcount", nullable = true)
 	private int dependentCount;
@@ -61,10 +64,9 @@ public class Booking implements Serializable{
 	@ManyToOne
 	@JoinColumn(name = "eventid", referencedColumnName = "eventid", nullable = true)
 	private Event eventId;
-	
+
 	@OneToMany(mappedBy = "bookingId", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
 	private List<Dependent> dependents;
-
 
 	@CreationTimestamp
 	@Column(updatable = false, name = "createdat")
@@ -73,8 +75,6 @@ public class Booking implements Serializable{
 	@UpdateTimestamp
 	@Column(name = "updatedat")
 	private Date updatedAt;
-	
-
 
 	public Long getBookingId() {
 		return bookingId;
@@ -152,6 +152,14 @@ public class Booking implements Serializable{
 		return eventId;
 	}
 
+	public String getBookingNo() {
+		return bookingNo;
+	}
+
+	public void setBookingNo(String bookingNo) {
+		this.bookingNo = bookingNo;
+	}
+
 	public void setEventId(Event eventId) {
 		this.eventId = eventId;
 	}
@@ -197,7 +205,7 @@ public class Booking implements Serializable{
 	public void setPaid(boolean isPaid) {
 		this.isPaid = isPaid;
 	}
-	
+
 	public List<Dependent> getDependents() {
 		return dependents;
 	}
@@ -211,11 +219,11 @@ public class Booking implements Serializable{
 
 	@Override
 	public String toString() {
-		return "Booking [bookingId=" + bookingId + ", dependentCount=" + dependentCount + ", paymentVia=" + paymentVia
-				+ ", totalAmount=" + totalAmount + ", amountPaid=" + amountPaid + ", isPaid=" + isPaid
-				+ ", bookingStatus=" + bookingStatus + ", bookingDate=" + bookingDate + ", userId=" + userId
-				+ ", eventId=" + eventId + ",createdAt=" + createdAt + ",updatedAt=" + updatedAt + ",paymentLink="
-				+ paymentLink + "]";
+		return "Booking [bookingId=" + bookingId + ", dependentCount=" + dependentCount
+				+ ", paymentVia=" + paymentVia + ", totalAmount=" + totalAmount + ", amountPaid=" + amountPaid
+				+ ", isPaid=" + isPaid + ", bookingStatus=" + bookingStatus + ", bookingDate=" + bookingDate
+				+ ", paymentLink=" + paymentLink + ", userId=" + userId + ", eventId=" + eventId + ", dependents="
+				+ dependents + ", createdAt=" + createdAt + ", updatedAt=" + updatedAt + "]";
 	}
 
 }

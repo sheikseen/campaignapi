@@ -33,6 +33,7 @@ public class DataSeeder implements CommandLineRunner {
     	        "ROLE_ADMIN", "Administrator with full access",
     	        "ROLE_USER", "Regular user with limited access",
     	        "ROLE_MANAGER", "Manager with advanced permissions",
+    	        "ROLE_OWNER", "Manager with advanced permissions",
     	        "ROLE_APPLICATION", "System application role"
     	    );
 

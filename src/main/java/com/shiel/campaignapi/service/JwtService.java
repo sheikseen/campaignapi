@@ -10,17 +10,24 @@ import java.util.Date;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.function.Function;
-import java.util.stream.Collectors;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.stereotype.Service;
 
+import com.shiel.campaignapi.entity.Role;
 import com.shiel.campaignapi.entity.User;
+import com.shiel.campaignapi.repository.RoleRepository;
 
 @Service
 public class JwtService {
+	
+	@Autowired
+	RoleRepository roleRepository;
+	
+	
 	@Value("${security.jwt.secret-key}")
 	private String secretKey;
 
@@ -41,25 +48,37 @@ public class JwtService {
 	}
 
 	public String generateToken(Map<String, Object> extraClaims, User user, UserDetails userDetails) {
-		extraClaims.put("roles", userDetails.getAuthorities().stream().map(GrantedAuthority::getAuthority)																																														// names
-				.collect(Collectors.toList()));
+		 
+		String roleName = "ROLE_USER";
+		 
+		if (!user.getRoles().isEmpty()) {
+		        Long roleId = user.getRoles().get(0).getRoleId(); // get first roleId
+		        roleName = roleRepository.findById(roleId)
+		            .map(Role::getRoleName)
+		            .orElse("ROLE_USER");
 
-		extraClaims.put("userId", user.getUserId());
-		extraClaims.put("fullName", user.getFullName());
-		return buildToken(extraClaims, userDetails, jwtExpiration);
+	    extraClaims.put("roleId", user.getRoles().get(0).getRoleId());
+	    extraClaims.put("roleName", roleName);
+	}
+	    extraClaims.put("userId", user.getUserId());
+	    extraClaims.put("fullName", user.getFullName());
+
+	    return buildToken(extraClaims, userDetails, jwtExpiration);
 	}
 
 	public long getExpirationTime() {
 		return jwtExpiration;
 	}
 
-	private String buildToken(Map<String, Object> extraClaims, UserDetails userDetails, long expiration) {
-
-		return Jwts.builder().setClaims(extraClaims).setSubject(userDetails.getUsername())
-				.setIssuedAt(new Date(System.currentTimeMillis()))
-				.setExpiration(new Date(System.currentTimeMillis() + expiration))
-				.signWith(getSignInKey(), SignatureAlgorithm.HS256).compact();
-	}
+	   private String buildToken(Map<String, Object> extraClaims, UserDetails userDetails, long expiration) {
+	        return Jwts.builder()
+	                .setClaims(extraClaims)
+	                .setSubject(userDetails.getUsername())
+	                .setIssuedAt(new Date(System.currentTimeMillis()))
+	                .setExpiration(new Date(System.currentTimeMillis() + expiration))
+	                .signWith(getSignInKey(), SignatureAlgorithm.HS256)
+	                .compact();
+	    }
 
 	public boolean isTokenValid(String token, UserDetails userDetails) {
 		final String username = extractUsername(token);
@@ -74,6 +93,17 @@ public class JwtService {
 		Claims claims = extractAllClaims(token);
 		return claims.get("fullName", String.class);
 	}
+	
+
+    public String extractRoleId(String token) {
+        Claims claims = extractAllClaims(token);
+        return claims.get("roleId", String.class); // Extract roleId
+    }
+    
+    public String extractRoleName(String token) {
+        Claims claims = extractAllClaims(token);
+        return claims.get("roleName", String.class);  // Extract roleName from token
+    }
 
 	private boolean isTokenExpired(String token) {
 		return extractExpiration(token).before(new Date());
@@ -83,10 +113,14 @@ public class JwtService {
 		return extractClaim(token, Claims::getExpiration);
 	}
 
-	public Claims extractAllClaims(String token) {
-		return Jwts.parserBuilder().setSigningKey(getSignInKey()).build().parseClaimsJws(token).getBody();
-	}
-
+	 public Claims extractAllClaims(String token) {
+	        return Jwts.parserBuilder()
+	                .setSigningKey(getSignInKey())
+	                .build()
+	                .parseClaimsJws(token)
+	                .getBody();
+	    }
+	 
 	private Key getSignInKey() {
 		byte[] keyBytes = Decoders.BASE64.decode(secretKey);
 		return Keys.hmacShaKeyFor(keyBytes);

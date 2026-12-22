@@ -7,7 +7,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.lang.NonNull;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
@@ -15,6 +15,8 @@ import org.springframework.security.web.authentication.WebAuthenticationDetailsS
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 import org.springframework.web.servlet.HandlerExceptionResolver;
+import org.springframework.security.core.authority.AuthorityUtils;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 
 import com.shiel.campaignapi.entity.Role;
 import com.shiel.campaignapi.entity.User;
@@ -60,21 +62,23 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 			
 			final Long userId = claims.get("userId", Long.class);
 			final String fullName = claims.get("fullName", String.class);
+			final String role = claims.get("roleName", String.class);
 			final String email = jwtService.extractUsername(jwt);
 
 			Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
 
 			if (email != null && authentication == null) {
 				UserDetails userDetails = this.userDetailsService.loadUserByUsername(email);
+				
 				if (jwtService.isTokenValid(jwt, userDetails)) {
-
+/*
 					User user = userRepository.findByEmail(email)
 							.orElseThrow(() -> new RuntimeException("User not found: " + email));
-
 					List<String> roles = user.getRoles().stream().map(Role::getRoleName).collect(Collectors.toList());
-
-					// Convert roles to GrantedAuthority
 					var authorities = roles.stream().map(SimpleGrantedAuthority::new).collect(Collectors.toList());
+*/
+					
+					 List<GrantedAuthority> authorities = List.of(new SimpleGrantedAuthority(role));
 
 					UsernamePasswordAuthenticationToken authToken = new UsernamePasswordAuthenticationToken(userDetails,
 							null, authorities
@@ -83,6 +87,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 					authToken.setDetails(Map.of(
 							"userId", userId,
 							"fullName",fullName,
+						    "role", role,
 							 "requestDetails", new WebAuthenticationDetailsSource().buildDetails(request)));
 					SecurityContextHolder.getContext().setAuthentication(authToken);
 				}

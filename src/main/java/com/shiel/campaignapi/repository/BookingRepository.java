@@ -10,11 +10,18 @@ import com.shiel.campaignapi.entity.Event;
 import com.shiel.campaignapi.entity.User;
 
 public interface BookingRepository extends JpaRepository<Booking, Long> {
-	 List<Booking> findByEventId(Event eventId);
-	 Optional<Booking> findByBookingId(Long bookingId);
-	 List<Booking> findByUserId(User userId);
-	    Optional<Booking> findByUserIdAndEventId(User userId, Event eventId);
+	List<Booking> findByEventId(Event eventId);
 
-	    boolean existsByUserIdAndEventId(User userId, Event eventId);
+	Optional<Booking> findByBookingId(Long bookingId);
+
+	List<Booking> findByUserId(User userId);
+
+	Optional<Booking> findByUserIdAndEventId(User userId, Event eventId);
+
+	List<Booking> findByEventIdAndBookingStatusIn(Event  eventId, List<Booking.BookingStatus> statuses);
+
+	boolean existsByUserIdAndEventId(User userId, Event eventId);
+	
+    Optional<Booking> findTopByEventIdOrderByBookingNoDesc(Event eventId);
 
 }

@@ -65,7 +65,7 @@ public class UserController {
 
 		int age = userDto.getAge();
 		if (age < 15 || age > 100) {
-			throw new UserBadRequest("Invalid Age", "Age must be between 15 and 100!", 400);
+			throw new UserBadRequest("Invalid Age", "Age must be above 15 ", 400);
 		}
 
 		if (!userId.equals(userDto.getUserId())) {
@@ -80,19 +80,8 @@ public class UserController {
 			return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body("Unauthorized");
 		}
 
-		// Check roles and permissions
-		boolean isAdmin = loggedInUser.getRoles().stream().anyMatch(role -> role.getRoleName().equals("ADMIN"));
-
-//		if (!isAdmin && !loggedInUser.getUserId().equals(userId)) {
-//			return ResponseEntity.status(HttpStatus.FORBIDDEN).body("You are not authorized to update this user");
-//		}
-
-		try {
-			User updatedUser = userService.updateUser(userDto);
-			return ResponseEntity.ok(updatedUser);
-		} catch (RuntimeException ex) {
-			return ResponseEntity.status(HttpStatus.NOT_FOUND).body(ex.getMessage());
-		}
+		 User updatedUser = userService.updateUser(userDto);
+	        return ResponseEntity.ok(updatedUser);
 	}
 
 	@GetMapping("{userId}")

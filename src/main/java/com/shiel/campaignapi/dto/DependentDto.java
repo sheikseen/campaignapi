@@ -5,6 +5,7 @@ import com.shiel.campaignapi.entity.Dependent.Relation;
 public class DependentDto {
 	private Long dependentId;
 	private String name;
+	private String phone;
 	private String place;
 	private Integer age;
 	private String gender;
@@ -27,6 +28,15 @@ public class DependentDto {
 
 	public void setName(String name) {
 		this.name = name;
+	}
+	
+
+	public String getPhone() {
+		return phone;
+	}
+
+	public void setPhone(String phone) {
+		this.phone = phone;
 	}
 
 	public String getPlace() {

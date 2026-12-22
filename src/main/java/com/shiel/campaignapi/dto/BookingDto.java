@@ -9,6 +9,7 @@ import com.shiel.campaignapi.entity.Booking;
 
 public class BookingDto {
 	public Long bookingId;
+	public String bookingNo;
 	public int dependentCount;
 	public Booking.PaymentMethod paymentVia;
 	public BigDecimal totalAmount;
@@ -154,6 +155,18 @@ public class BookingDto {
 
 	public void setEvent(EventDto event) {
 		this.event = event;
+	}
+
+	public String getBookingNo() {
+		return bookingNo;
+	}
+
+	public void setBookingNo(String bookingNo) {
+		this.bookingNo = bookingNo;
+	}
+
+	public void setPaid(boolean isPaid) {
+		this.isPaid = isPaid;
 	}
 
 	

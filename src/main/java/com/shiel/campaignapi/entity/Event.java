@@ -19,7 +19,7 @@ public class Event implements Serializable {
 	private static final long serialVersionUID = 1L;
 
 	@Id
-	@GeneratedValue(strategy = GenerationType.AUTO)
+	@GeneratedValue(strategy = GenerationType.IDENTITY)
 	@Column(name = "eventid", nullable = false)
 	private Long eventId;
 
@@ -35,16 +35,16 @@ public class Event implements Serializable {
 	@Column(name = "seats", nullable = false)
 	private int seats;
 
-	@Column(name = "adultamount", nullable = false)
+	@Column(name = "adultamount", nullable = true)
 	private BigDecimal adultAmount;
 
-	@Column(name = "childamount", nullable = false)
+	@Column(name = "childamount", nullable = true)
 	private BigDecimal childAmount;
 
-	@Column(name = "startdate", nullable = false)
+	@Column(name = "startdate", nullable = true)
 	private Date startDate;
 
-	@Column(name = "enddate", nullable = false)
+	@Column(name = "enddate", nullable = true)
 	private Date endDate;
 
 	@Column(name = "status", nullable = true)
@@ -211,7 +211,7 @@ public class Event implements Serializable {
 	}
 
 	public enum EventStatus {
-		CREATED, STARTED, CANCELLED, ENDED
+		CREATED, STARTED, CANCELLED, COMPLETED
 	}
 
 }

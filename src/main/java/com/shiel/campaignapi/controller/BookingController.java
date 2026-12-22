@@ -5,6 +5,7 @@ import java.util.List;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -29,9 +30,11 @@ public class BookingController {
 
 	@Autowired
 	BookingService bookingService;
+	
 
 	@PostMapping("/add")
 	public ResponseEntity<?> addBooking(@RequestBody BookingDto bookingDto) {
+		
 		Booking booking = bookingService.saveBooking(bookingDto);
 		return ResponseEntity.ok(booking);
 	}
@@ -96,12 +99,22 @@ public class BookingController {
 
 	@GetMapping("/download/{eventId}")
 	public ResponseEntity<byte[]> downloadAllBookings(@PathVariable Long eventId) {
-		byte[] pdfData = bookingService.generateBookingsPdf(eventId);
-
-		HttpHeaders headers = new HttpHeaders();
-		headers.add(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=bookings.pdf");
-		headers.add(HttpHeaders.CONTENT_TYPE, "application/pdf");
-
-		return new ResponseEntity<>(pdfData, headers, HttpStatus.OK);
+		byte[] pdfBytes = bookingService.generateBookingsPdf(eventId);
+	    return ResponseEntity.ok()
+	        .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=booking_report.pdf")
+	        .contentType(MediaType.APPLICATION_PDF)
+	        .body(pdfBytes);
 	}
+	
+	@GetMapping("/download-pdf")
+	public ResponseEntity<byte[]> downloadPdf(@RequestParam Long eventId) {
+	    byte[] pdfBytes = bookingService.generateBookingsPdf(eventId);
+	    return ResponseEntity.ok()
+	        .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=booking_report.pdf")
+	        .contentType(MediaType.APPLICATION_PDF)
+	        .body(pdfBytes);
+	}
+
+	
+	
 }

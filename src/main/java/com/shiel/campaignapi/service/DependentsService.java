@@ -3,13 +3,16 @@ package com.shiel.campaignapi.service;
 import java.math.BigDecimal;
 import java.util.Optional;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import com.shiel.campaignapi.dto.DependentDto;
 import com.shiel.campaignapi.entity.Booking;
 import com.shiel.campaignapi.entity.Dependent;
+import com.shiel.campaignapi.entity.Event;
 import com.shiel.campaignapi.repository.BookingRepository;
 import com.shiel.campaignapi.repository.DependentRepository;
+import com.shiel.campaignapi.repository.EventRepository;
 
 import jakarta.transaction.Transactional;
 import jakarta.validation.Valid;
@@ -18,7 +21,9 @@ import jakarta.validation.Valid;
 public class DependentsService {
 	private final DependentRepository dependentRepository;
 	private final BookingRepository bookingRepository;
-
+	
+	@Autowired
+	EventRepository eventRepository;
 	public DependentsService(DependentRepository dependentRepository, BookingRepository bookingRepository) {
 		this.dependentRepository = dependentRepository;
 		this.bookingRepository = bookingRepository;
@@ -31,6 +36,7 @@ public class DependentsService {
 				Dependent dependent = dependentOptional.get();
 
 				dependent.setName(dependentDto.getName());
+				dependent.setPhone(dependentDto.getPhone());
 				dependent.setPlace(dependentDto.getPlace());
 				dependent.setGender(dependentDto.getGender());
 				dependent.setAge(dependentDto.getAge());
@@ -60,9 +66,9 @@ public class DependentsService {
 				
 				BigDecimal amountToSubtract = BigDecimal.ZERO;
 				
-				if (dependent.getAge() > 7 && dependent.getAge() < 12) {
+				if (dependent.getAge() > 7 && dependent.getAge() <= 12) {
 					amountToSubtract = booking.getEventId().getChildAmount();
-				} else if (dependent.getAge() >= 12) {
+				} else if (dependent.getAge() > 12) {
 					amountToSubtract = booking.getEventId().getAdultAmount();
 				}
 
@@ -72,9 +78,14 @@ public class DependentsService {
 						&& booking.getDependents().isEmpty()) {
 					booking.setBookingStatus(Booking.BookingStatus.CANCELLED);
 				}
-
+				Event event = booking.getEventId();
+				int updatedSeats = Math.max(0, event.getSeatsBooked() - 1);
+				event.setSeatsBooked(updatedSeats);
+				
+				eventRepository.save(event);
 				bookingRepository.save(booking);
 			}
+			
 			return mapToDependentDto(dependent);
 		} catch (Exception e) {
 			throw new RuntimeException("Error deleting dependent with ID: " + dependentId, e);
@@ -86,6 +97,7 @@ public class DependentsService {
 		DependentDto dependentDto = new DependentDto();
 		dependentDto.setDependentId(dependent.getDependentId());
 		dependentDto.setName(dependent.getName());
+		dependentDto.setPhone(dependent.getPhone());
 		dependentDto.setPlace(dependent.getPlace());
 		dependentDto.setGender(dependent.getGender());
 		dependentDto.setAge(dependent.getAge());

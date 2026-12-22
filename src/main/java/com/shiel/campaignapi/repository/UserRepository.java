@@ -13,7 +13,7 @@ public interface UserRepository extends CrudRepository<User, Integer> {
 	Optional<User> findByEmail(String email);
 
 	boolean existsByPhone(String phone);
-	boolean existsByEmail(String phone);
+	boolean existsByEmail(String email);
 
 	Optional<User> findByPhone(String phone);
 }
