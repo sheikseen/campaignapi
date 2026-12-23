@@ -1,6 +1,5 @@
 package com.shiel.campaignapi.service;
 
-import java.util.ArrayList;
 import java.util.List;
 
 import org.springframework.beans.factory.annotation.Autowired;
@@ -15,12 +14,14 @@ public class ExpoPushTokenService {
 	private ExpoPushTokenRepository tokenRepository;
 
     public void saveToken(String userId, String pushToken) {
-        if (!tokenRepository.existsByPushToken(pushToken)) {
-            ExpoPushToken expoToken = new ExpoPushToken();
-            expoToken.setUserId(userId);
-            expoToken.setPushToken(pushToken);
-            tokenRepository.save(expoToken);
+        ExpoPushToken expoToken = tokenRepository.findByPushToken(pushToken).orElseGet(ExpoPushToken::new);
+        // The app sends "guest" until someone signs in. That must not replace a known member.
+        if (expoToken.getId() != null && ("guest".equals(userId) || userId.equals(expoToken.getUserId()))) {
+            return;
         }
+        expoToken.setUserId(userId);
+        expoToken.setPushToken(pushToken);
+        tokenRepository.save(expoToken);
     }
 
 	
@@ -29,11 +30,6 @@ public class ExpoPushTokenService {
 		return tokenRepository.findByUserId(userId);
 	}
 	
-	public List<String> findAllTokens() {
-	    List<String> tokens = new ArrayList<>();
-	    tokenRepository.findAll().forEach(token -> tokens.add(token.getPushToken()));
-	    return tokens;
-	}
 
 
 

@@ -86,11 +86,8 @@ public class ZoomMeetingService {
 			
 			  ZoomMeetings savedMeeting = zoomMeetingRepository.save(zoomMeeting);
 			
-			  meetingSchedulerService.scheduleMeetingNotification(
-	                    savedMeeting.getMeetingId(), savedMeeting.getPlace(), nextMeeting);
+			  meetingSchedulerService.refreshReminder(savedMeeting);
 
-	            logger.info("✅ Notification scheduled for Meeting ID: {}", savedMeeting.getMeetingId());
-			
 	            return savedMeeting;
 
 		} catch (IllegalArgumentException e) {
@@ -113,16 +110,7 @@ public class ZoomMeetingService {
 				() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Zoom meeting not found with ID: " + meetingId));
 		meeting.setActive(active);
 		ZoomMeetings saved = zoomMeetingRepository.save(meeting);
-		try {
-			meetingSchedulerService.cancelMeetingNotification(meetingId);
-			if (active) {
-				meetingSchedulerService.scheduleMeetingNotification(meetingId, saved.getPlace(),
-						meetingSchedulerService.getNextMeetingTime(saved.getDay(), saved.getTime(), saved.getTimeZone()));
-			}
-		} catch (SchedulerException | RuntimeException e) {
-			// Old meetings can have a day the scheduler does not understand. The switch itself is saved.
-			logger.error("The reminder for Zoom meeting {} could not be changed", meetingId, e);
-		}
+		meetingSchedulerService.refreshReminder(saved);
 		return saved;
 	}
 
@@ -145,7 +133,9 @@ public class ZoomMeetingService {
 				zoomMeeting.setTime(zoomMeetingDto.getTime());
 				zoomMeeting.setTimeZone(zoomMeetingDto.getTimeZone());
 				zoomMeeting.setDistrict(zoomMeetingDto.getDistrict());
-				return zoomMeetingRepository.save(zoomMeeting);
+				ZoomMeetings saved = zoomMeetingRepository.save(zoomMeeting);
+				meetingSchedulerService.refreshReminder(saved);
+				return saved;
 			} else {
 				return null;
 			}
@@ -166,6 +156,11 @@ public class ZoomMeetingService {
 		if (optionalMeeting.isPresent()) {
 			ZoomMeetings zoomMeeting = optionalMeeting.get();
 			zoomMeetingRepository.delete(zoomMeeting);
+			try {
+				meetingSchedulerService.cancelReminder(meetingId);
+			} catch (SchedulerException e) {
+				logger.error("The reminder for Zoom meeting {} could not be removed", meetingId, e);
+			}
 
 			return mapToZoomMeetingtDto(zoomMeeting);
 		} else {

@@ -2,6 +2,8 @@
 # DB_URL, DB_USERNAME, DB_PASSWORD, JWT_SECRET, MAIL_USERNAME, MAIL_PASSWORD, TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_PHONE_NUMBER, FIREBASE_SERVICE_ACCOUNT_PATH
 # Optional: UPLOAD_DIR is the folder for uploaded images (default: uploads). PUBLIC_URL is the address phones use, without /api,
 # such as https://backend.example.com (default: the address the upload was sent to).
+# ZOOM_REMINDERS_ENABLED=true sends the Zoom reminders to every phone. Set it only on the live server (default: false).
+# EXPO_ACCESS_TOKEN is needed when enhanced push security is on in the Expo account.
 # JWT_SECRET is a Base64 key of at least 256 bits.
 
 # Values in ${...} come from environment variables, or from a .env file next to pom.xml. Neither is committed.
