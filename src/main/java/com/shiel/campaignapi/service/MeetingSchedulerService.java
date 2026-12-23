@@ -4,10 +4,12 @@ import org.quartz.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
-import com.siel.campaignapi.scheduler.NotificationJob;
+import com.shiel.campaignapi.entity.ZoomMeetings;
+import com.shiel.campaignapi.scheduler.NotificationJob;
 
 import java.time.*;
 import java.util.Date;
+import java.util.TimeZone;
 
 import javax.annotation.PostConstruct;
 
@@ -17,8 +19,11 @@ import org.slf4j.LoggerFactory;
 @Service
 public class MeetingSchedulerService {
 
+	public static final int REMINDER_MINUTES = 15;
+
 	@Autowired
 	private Scheduler scheduler;
+
 	private static final Logger logger = LoggerFactory.getLogger(MeetingSchedulerService.class);
 
 	// Method to calculate the next meeting time
@@ -66,37 +71,37 @@ public class MeetingSchedulerService {
 		}
 	}
 
-	// Method to schedule notifications
-	public void scheduleMeetingNotification(Integer meetingId, String place, ZonedDateTime nextMeetingTime)
-			throws SchedulerException {
-		ZonedDateTime utcTime = nextMeetingTime.withZoneSameInstant(ZoneId.of("UTC"));
-		
-		logger.info("🔹 Scheduling notification for Meeting ID: {}, Place: {}, Time: {}", meetingId, place, utcTime);
-		
-		System.out.println("🔹 Current UTC Time: " + ZonedDateTime.now(ZoneId.of("UTC")));
-		System.out.println("🔹 Job Trigger Time: " + utcTime);
-
-		if (utcTime.isBefore(ZonedDateTime.now(ZoneId.of("UTC")))) {
-		    System.err.println("❌ Job trigger time is in the past! Quartz will ignore this job.");
+	/** Sets the weekly reminder to match the meeting, or removes it when the meeting or its reminder is switched off. */
+	public void refreshReminder(ZoomMeetings meeting) {
+		Integer meetingId = meeting.getMeetingId();
+		try {
+			cancelReminder(meetingId);
+			if (!meeting.isReminder() || !meeting.isActive()) {
+				return;
+			}
+			ZonedDateTime reminder = getNextMeetingTime(meeting.getDay(), meeting.getTime(), meeting.getTimeZone())
+					.minusMinutes(REMINDER_MINUTES);
+			JobDetail job = JobBuilder.newJob(NotificationJob.class)
+					.withIdentity("meeting_" + meetingId)
+					.usingJobData("place", meeting.getPlace())
+					.build();
+			// Sunday is 7 in java.time and 1 in Quartz.
+			Trigger trigger = TriggerBuilder.newTrigger()
+					.withIdentity("trigger_" + meetingId)
+					.withSchedule(CronScheduleBuilder
+							.weeklyOnDayAndHourAndMinute(reminder.getDayOfWeek().getValue() % 7 + 1, reminder.getHour(),
+									reminder.getMinute())
+							.inTimeZone(TimeZone.getTimeZone(reminder.getZone())))
+					.build();
+			Date next = scheduler.scheduleJob(job, trigger);
+			logger.info("Next reminder for Zoom meeting {}: {}", meetingId, next.toInstant());
+		} catch (SchedulerException | RuntimeException e) {
+			// Old meetings can have a day the scheduler does not understand. The meeting itself is saved.
+			logger.error("The reminder for Zoom meeting {} could not be set", meetingId, e);
 		}
-
-		JobDetail jobDetail = JobBuilder.newJob(NotificationJob.class)
-				.withIdentity("meeting_" + meetingId)
-				.usingJobData("place", place)
-				.build();
-
-		Trigger trigger = TriggerBuilder.newTrigger()
-				.withIdentity("trigger_" + meetingId)
-				  .startAt(Date.from(utcTime.toInstant()))
-				.withSchedule(SimpleScheduleBuilder.simpleSchedule()
-						.withMisfireHandlingInstructionFireNow())
-				.build();
-
-		scheduler.scheduleJob(jobDetail, trigger);
-		logger.info("✅ Quartz job scheduled successfully for Meeting ID: {}", meetingId);
 	}
-	
-	public void cancelMeetingNotification(Integer meetingId) throws SchedulerException {
+
+	public void cancelReminder(Integer meetingId) throws SchedulerException {
 		scheduler.deleteJob(JobKey.jobKey("meeting_" + meetingId));
 	}
 

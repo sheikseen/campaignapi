@@ -1,114 +1,249 @@
 package com.shiel.campaignapi.service;
 
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import org.apache.hc.client5.http.classic.methods.HttpPost;
+import org.apache.hc.client5.http.config.RequestConfig;
+import org.apache.hc.client5.http.impl.classic.CloseableHttpClient;
+import org.apache.hc.client5.http.impl.classic.HttpClients;
+import org.apache.hc.core5.http.ContentType;
+import org.apache.hc.core5.http.io.entity.EntityUtils;
+import org.apache.hc.core5.http.io.entity.StringEntity;
+import org.apache.hc.core5.util.Timeout;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
+import org.springframework.scheduling.annotation.Async;
+import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
+
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.shiel.campaignapi.entity.ExpoPushToken;
 import com.shiel.campaignapi.repository.ExpoPushTokenRepository;
 
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-
-import org.apache.hc.client5.http.classic.methods.HttpPost;
-import org.apache.hc.client5.http.impl.classic.CloseableHttpClient;
-import org.apache.hc.client5.http.impl.classic.HttpClients;
-import org.apache.hc.core5.http.ContentType;
-import org.apache.hc.core5.http.io.entity.StringEntity;
-import org.apache.hc.core5.http.io.entity.EntityUtils;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.scheduling.annotation.Async;
-import org.springframework.stereotype.Service;
+import jakarta.annotation.PreDestroy;
 
 @Service
 public class PushNotificationService {
-	private static final String EXPO_API_URL = "https://exp.host/--/api/v2/push/send";
-
-	@Autowired
-	private ExpoPushTokenRepository tokenRepository;
+	private static final Logger logger = LoggerFactory.getLogger(PushNotificationService.class);
+	/** The most messages Expo takes in one request. */
 	private static final int BATCH_SIZE = 100;
+	/** Expo allows 600 messages a second. Five groups of 100, each taking at least a second, stay below that. */
+	private static final int SENDERS = 5;
+	private static final int MAX_ATTEMPTS = 4;
 
-	// Send push notification to all registered users
+	private final ExpoPushTokenRepository tokenRepository;
+	private final String expoUrl;
+	private final String accessToken;
+	private final boolean autoPush;
+	private final ObjectMapper mapper = new ObjectMapper();
+	private final ExecutorService senders = Executors.newFixedThreadPool(SENDERS);
+	private final CloseableHttpClient client = HttpClients.custom().setDefaultRequestConfig(RequestConfig.custom()
+			.setConnectTimeout(Timeout.ofSeconds(10)).setResponseTimeout(Timeout.ofSeconds(30)).build()).build();
+	private volatile Progress progress = new Progress(0);
+	/** The least time one group takes, and the first wait before a retry. Tests make it shorter. */
+	long pauseMillis = 1000;
 
-    public void sendNotification(String title, String message) {
-        List<String> tokens = tokenRepository.findAll()
-                .stream()
-                .map(ExpoPushToken::getPushToken)
-                .filter(token -> token != null && token.startsWith("ExpoPushToken["))
-                .toList();
+	public PushNotificationService(ExpoPushTokenRepository tokenRepository,
+			@Value("${EXPO_PUSH_URL:https://exp.host/--/api/v2/push/send}") String expoUrl,
+			@Value("${EXPO_ACCESS_TOKEN:}") String accessToken,
+			@Value("${AUTO_PUSH_ENABLED:#{environment.matchesProfiles('prod')}}") boolean autoPush) {
+		this.tokenRepository = tokenRepository;
+		this.expoUrl = expoUrl;
+		this.accessToken = accessToken;
+		this.autoPush = autoPush;
+	}
 
-        sendExpoNotifications(tokens, title, message);
-    }
+	/** How many phones Expo accepted the message for, and how many it did not. */
+	public record SendResult(int sent, int failed) {
+	}
 
 	/**
-	 * 🔹 Send push notification to a specific user by userId
+	 * For messages that no person sends: new events and reminders. Only the live server sends them, so that testing
+	 * does not reach real phones. Runs in the background, because a caller should not wait for Expo.
 	 */
-    public void sendNotificationToUser(String userId, String title, String message) {
-        List<String> tokens = tokenRepository.findByUserId(userId)
-                .stream()
-                .map(ExpoPushToken::getPushToken)
-                .filter(token -> token != null && token.startsWith("ExpoPushToken["))
-                .toList();
-
-        sendExpoNotifications(tokens, title, message);
-    }
-
-	 @Async
-	private void sendExpoNotifications(List<String> tokens, String title, String message) {
-		if (tokens.isEmpty()) {
-			System.out.println("No Expo Push Tokens found. Skipping notification.");
-			return;
-		}
-
-		List<List<String>> batches = createBatches(tokens, BATCH_SIZE);
-		
-		 try (CloseableHttpClient client = HttpClients.createDefault()) {
-	            ObjectMapper mapper = new ObjectMapper();
-
-	            for (List<String> batch : batches) {
-	                List<Map<String, Object>> messages = new ArrayList<>();
-	                for (String token : batch) {
-	                    Map<String, Object> notification = new HashMap<>();
-	                    notification.put("to", token);
-	                    notification.put("title", title);
-	                    notification.put("body", message);
-	                    messages.add(notification);
-	                }
-
-	                String jsonBody = mapper.writeValueAsString(messages);
-
-				HttpPost request = new HttpPost(EXPO_API_URL);
-				request.setHeader("Accept", "application/json");
-				request.setHeader("Content-Type", "application/json");
-				
-				 request.setEntity(new StringEntity(jsonBody, ContentType.APPLICATION_JSON));
-
-				String response = client.execute(request,
-                        httpResponse -> EntityUtils.toString(httpResponse.getEntity()));
-
-
-				System.out.println("Expo Response: " + response);
-				
-
-                // Optional: parse response to check status
-				List<Map<String, Object>> responseList = mapper.readValue(response, List.class);
-                for (Map<String, Object> res : responseList) {
-                    System.out.println("Status: " + res.get("status") +
-                            ", Message: " + res.get("message"));
-                }
-			}
-		} catch (Exception e) {
-			System.err.println("Error sending push notification:");
-			e.printStackTrace();
+	@Async
+	public void announce(String title, String message) {
+		if (autoPush) {
+			sendNotification(title, message);
+		} else {
+			logger.info("Not sent, automatic messages are off: {}: {}", title, message);
 		}
 	}
-	 
-	 private List<List<String>> createBatches(List<String> tokens, int batchSize) {
-	        List<List<String>> batches = new ArrayList<>();
-	        for (int i = 0; i < tokens.size(); i += batchSize) {
-	            int end = Math.min(i + batchSize, tokens.size());
-	            batches.add(tokens.subList(i, end));
-	        }
-	        return batches;
-	    }
 
+	/** Waits until every phone is done. */
+	public SendResult sendNotification(String title, String message) {
+		return send(tokenRepository.findAll(), title, message).join().result();
+	}
+
+	/** Waits until every phone is done. */
+	public SendResult sendNotificationToUser(String userId, String title, String message) {
+		return send(tokenRepository.findByUserId(userId), title, message).join().result();
+	}
+
+	/**
+	 * Starts sending to every phone and returns how many there are. With many phones this takes longer than a browser
+	 * waits, so the result is read from {@link #getProgress()}.
+	 */
+	public synchronized int broadcast(String title, String message) {
+		if (progress.isRunning()) {
+			throw new ResponseStatusException(HttpStatus.CONFLICT,
+					"Another message is still being sent. Wait until it is finished.");
+		}
+		List<ExpoPushToken> saved = tokenRepository.findAll();
+		send(saved, title, message, progress = new Progress(expoTokens(saved).size()));
+		return progress.total;
+	}
+
+	/** Of the last message to everyone since the backend started. The total is 0 when there was none. */
+	public PushProgress getProgress() {
+		Progress last = progress;
+		return new PushProgress(last.total, last.sent.get(), last.failed.get());
+	}
+
+	public record PushProgress(int total, int sent, int failed) {
+	}
+
+	private static final class Progress {
+		private final int total;
+		private final AtomicInteger sent = new AtomicInteger();
+		private final AtomicInteger failed = new AtomicInteger();
+
+		private Progress(int total) {
+			this.total = total;
+		}
+
+		private boolean isRunning() {
+			return sent.get() + failed.get() < total;
+		}
+
+		private SendResult result() {
+			return new SendResult(sent.get(), failed.get());
+		}
+	}
+
+	// Older apps also saved Firebase tokens, which Expo refuses.
+	private static List<ExpoPushToken> expoTokens(List<ExpoPushToken> saved) {
+		return saved.stream().filter(token -> isExpoToken(token.getPushToken())).toList();
+	}
+
+	private CompletableFuture<Progress> send(List<ExpoPushToken> saved, String title, String message) {
+		return send(saved, title, message, new Progress(expoTokens(saved).size()));
+	}
+
+	private CompletableFuture<Progress> send(List<ExpoPushToken> saved, String title, String message, Progress counter) {
+		List<ExpoPushToken> tokens = expoTokens(saved);
+		List<CompletableFuture<Void>> groups = new ArrayList<>();
+		for (int i = 0; i < tokens.size(); i += BATCH_SIZE) {
+			List<ExpoPushToken> batch = tokens.subList(i, Math.min(i + BATCH_SIZE, tokens.size()));
+			groups.add(CompletableFuture.runAsync(() -> sendGroup(batch, title, message, counter), senders));
+		}
+		return CompletableFuture.allOf(groups.toArray(CompletableFuture[]::new)).thenApply(done -> {
+			logger.info("Push message accepted for {} of {} phones", counter.sent, counter.total);
+			return counter;
+		});
+	}
+
+	private void sendGroup(List<ExpoPushToken> batch, String title, String message, Progress counter) {
+		long start = System.nanoTime();
+		int sent = 0;
+		try {
+			sent = sendBatch(batch, title, message);
+		} catch (IOException | RuntimeException e) {
+			logger.error("A group of {} push messages could not be sent", batch.size(), e);
+		}
+		counter.sent.addAndGet(sent);
+		counter.failed.addAndGet(batch.size() - sent);
+		pause(pauseMillis - (System.nanoTime() - start) / 1_000_000);
+	}
+
+	private static void pause(long millis) {
+		try {
+			Thread.sleep(Math.max(0, millis));
+		} catch (InterruptedException e) {
+			Thread.currentThread().interrupt();
+		}
+	}
+
+	@PreDestroy
+	void stop() throws IOException {
+		senders.shutdownNow();
+		client.close();
+	}
+
+	private int sendBatch(List<ExpoPushToken> batch, String title, String message)
+			throws IOException {
+		// Android delays messages to a sleeping phone unless the priority is high.
+		List<Map<String, String>> messages = batch.stream().map(
+				token -> Map.of("to", token.getPushToken(), "title", title, "body", message, "priority", "high")).toList();
+		HttpPost request = new HttpPost(expoUrl);
+		request.setHeader("Accept", "application/json");
+		if (!accessToken.isBlank()) {
+			request.setHeader("Authorization", "Bearer " + accessToken);
+		}
+		request.setEntity(new StringEntity(mapper.writeValueAsString(messages), ContentType.APPLICATION_JSON));
+
+		String body = null;
+		for (int attempt = 1; body == null; attempt++) {
+			body = post(request, attempt == MAX_ATTEMPTS);
+			if (body == null) {
+				pause(pauseMillis << attempt);
+			}
+		}
+
+		// One ticket per message, in the same order.
+		JsonNode tickets = mapper.readTree(body).path("data");
+		if (tickets.size() != batch.size()) {
+			throw new IOException("Unexpected answer from Expo: " + body);
+		}
+		int sent = 0;
+		List<ExpoPushToken> uninstalled = new ArrayList<>();
+		for (int i = 0; i < batch.size(); i++) {
+			JsonNode ticket = tickets.get(i);
+			if ("ok".equals(ticket.path("status").asText())) {
+				sent++;
+			} else if ("DeviceNotRegistered".equals(ticket.path("details").path("error").asText())) {
+				uninstalled.add(batch.get(i));
+			} else {
+				logger.warn("Expo refused a push message: {}", ticket.path("message").asText());
+			}
+		}
+		if (!uninstalled.isEmpty()) {
+			try {
+				tokenRepository.deleteAll(uninstalled);
+			} catch (RuntimeException e) {
+				// The messages are already out, so this must not count them as failed.
+				logger.error("{} old push tokens could not be removed", uninstalled.size(), e);
+			}
+		}
+		return sent;
+	}
+
+	/** Returns null when Expo is too busy and the caller should try again. */
+	private String post(HttpPost request, boolean lastAttempt) throws IOException {
+		return client.execute(request, response -> {
+			String text = EntityUtils.toString(response.getEntity());
+			if (response.getCode() == 200) {
+				return text;
+			}
+			if (!lastAttempt && (response.getCode() == 429 || response.getCode() >= 500)) {
+				logger.warn("Expo answered {}, trying again", response.getCode());
+				return null;
+			}
+			throw new IOException("Expo answered " + response.getCode() + ": " + text);
+		});
+	}
+
+	private static boolean isExpoToken(String token) {
+		return token != null && (token.startsWith("ExponentPushToken[") || token.startsWith("ExpoPushToken["));
+	}
 }

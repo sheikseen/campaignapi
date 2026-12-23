@@ -86,11 +86,8 @@ public class ZoomMeetingService {
 			
 			  ZoomMeetings savedMeeting = zoomMeetingRepository.save(zoomMeeting);
 			
-			  meetingSchedulerService.scheduleMeetingNotification(
-	                    savedMeeting.getMeetingId(), savedMeeting.getPlace(), nextMeeting);
+			  meetingSchedulerService.refreshReminder(savedMeeting);
 
-	            logger.info("✅ Notification scheduled for Meeting ID: {}", savedMeeting.getMeetingId());
-			
 	            return savedMeeting;
 
 		} catch (IllegalArgumentException e) {
@@ -109,20 +106,25 @@ public class ZoomMeetingService {
 
 	/** Also stops or restarts the reminder, so nobody is called to a meeting that is switched off. */
 	public ZoomMeetings setActive(Integer meetingId, boolean active) {
-		ZoomMeetings meeting = zoomMeetingRepository.findById(meetingId.toString()).orElseThrow(
-				() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Zoom meeting not found with ID: " + meetingId));
+		ZoomMeetings meeting = getMeeting(meetingId);
 		meeting.setActive(active);
+		return saveAndRefresh(meeting);
+	}
+
+	public ZoomMeetings setReminder(Integer meetingId, boolean reminder) {
+		ZoomMeetings meeting = getMeeting(meetingId);
+		meeting.setReminder(reminder);
+		return saveAndRefresh(meeting);
+	}
+
+	private ZoomMeetings getMeeting(Integer meetingId) {
+		return zoomMeetingRepository.findById(meetingId.toString()).orElseThrow(
+				() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Zoom meeting not found with ID: " + meetingId));
+	}
+
+	private ZoomMeetings saveAndRefresh(ZoomMeetings meeting) {
 		ZoomMeetings saved = zoomMeetingRepository.save(meeting);
-		try {
-			meetingSchedulerService.cancelMeetingNotification(meetingId);
-			if (active) {
-				meetingSchedulerService.scheduleMeetingNotification(meetingId, saved.getPlace(),
-						meetingSchedulerService.getNextMeetingTime(saved.getDay(), saved.getTime(), saved.getTimeZone()));
-			}
-		} catch (SchedulerException | RuntimeException e) {
-			// Old meetings can have a day the scheduler does not understand. The switch itself is saved.
-			logger.error("The reminder for Zoom meeting {} could not be changed", meetingId, e);
-		}
+		meetingSchedulerService.refreshReminder(saved);
 		return saved;
 	}
 
@@ -145,7 +147,7 @@ public class ZoomMeetingService {
 				zoomMeeting.setTime(zoomMeetingDto.getTime());
 				zoomMeeting.setTimeZone(zoomMeetingDto.getTimeZone());
 				zoomMeeting.setDistrict(zoomMeetingDto.getDistrict());
-				return zoomMeetingRepository.save(zoomMeeting);
+				return saveAndRefresh(zoomMeeting);
 			} else {
 				return null;
 			}
@@ -166,6 +168,11 @@ public class ZoomMeetingService {
 		if (optionalMeeting.isPresent()) {
 			ZoomMeetings zoomMeeting = optionalMeeting.get();
 			zoomMeetingRepository.delete(zoomMeeting);
+			try {
+				meetingSchedulerService.cancelReminder(meetingId);
+			} catch (SchedulerException e) {
+				logger.error("The reminder for Zoom meeting {} could not be removed", meetingId, e);
+			}
 
 			return mapToZoomMeetingtDto(zoomMeeting);
 		} else {

@@ -1,13 +1,20 @@
 package com.shiel.campaignapi.service;
 
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
+import java.util.regex.Pattern;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpStatus;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
 
+import com.shiel.campaignapi.config.IndiaTime;
 import com.shiel.campaignapi.dto.MeetingDto;
 import com.shiel.campaignapi.entity.Meeting;
 import com.shiel.campaignapi.repository.MeetingRepository;
@@ -20,8 +27,57 @@ public class MeetingService {
 	private final MeetingRepository meetingRepository;
 	private static final Logger logger = LoggerFactory.getLogger(MeetingService.class);
 
-	public MeetingService(MeetingRepository meetingRepository) {
+	private static final Pattern WEEK_OF_MONTH = Pattern.compile("\\b([1-5])\\s*(?:st|nd|rd|th)\\b");
+	private static final Pattern EVERY_DAY = Pattern.compile("\\b(daily|every\\s*day)\\b");
+	private final PushNotificationService pushNotificationService;
+
+	public MeetingService(MeetingRepository meetingRepository, PushNotificationService pushNotificationService) {
 		this.meetingRepository = meetingRepository;
+		this.pushNotificationService = pushNotificationService;
+	}
+
+	/** These meetings have no time of their own, and people have to travel, so the reminder comes the evening before. */
+	@Scheduled(cron = "0 0 18 * * *", zone = "Asia/Kolkata")
+	public void remindOfTomorrow() {
+		remindOf(LocalDate.now(IndiaTime.INDIA).plusDays(1));
+	}
+
+	void remindOf(LocalDate date) {
+		for (Meeting meeting : meetingRepository.findAll()) {
+			if (meeting.isReminder() && meetsOn(meeting.getDay(), date)) {
+				pushNotificationService.announce(meeting.getTitle().trim() + " meeting tomorrow",
+						meeting.getPlace().trim() + "\n" + meeting.getDescription());
+			}
+		}
+	}
+
+	public Meeting setReminder(Long meetingId, boolean reminder) {
+		Meeting meeting = meetingRepository.findById(meetingId.toString()).orElseThrow(
+				() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Meeting not found with ID: " + meetingId));
+		LocalDate today = LocalDate.now(IndiaTime.INDIA);
+		// Two months are not enough to find a 5th Saturday.
+		if (reminder && today.datesUntil(today.plusYears(1)).noneMatch(date -> meetsOn(meeting.getDay(), date))) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "No date can be read from \"" + meeting.getDay()
+					+ "\". Edit the day first, for example \"Every 1st Saturday\".");
+		}
+		meeting.setReminder(reminder);
+		return meetingRepository.save(meeting);
+	}
+
+	/** Reads free text such as "Every 1st Saturday". The dashboard has the same rules in schedule.ts. */
+	static boolean meetsOn(String day, LocalDate date) {
+		String text = day.toLowerCase(Locale.ROOT);
+		if (EVERY_DAY.matcher(text).find()) {
+			return true;
+		}
+		if (!text.contains(date.getDayOfWeek().name().toLowerCase(Locale.ROOT))) {
+			return false;
+		}
+		if (text.matches("(?s).*\\blast\\b.*")) {
+			return date.getDayOfMonth() + 7 > date.lengthOfMonth();
+		}
+		List<Integer> weeks = WEEK_OF_MONTH.matcher(text).results().map(match -> Integer.valueOf(match.group(1))).toList();
+		return weeks.isEmpty() || weeks.contains((date.getDayOfMonth() + 6) / 7);
 	}
 
 	public Meeting saveMeeting(MeetingDto meetingDto) {

@@ -7,6 +7,7 @@ import org.quartz.JobKey;
 import org.quartz.Scheduler;
 import org.quartz.SchedulerException;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -16,6 +17,8 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.shiel.campaignapi.service.ExpoPushTokenService;
 import com.shiel.campaignapi.service.PushNotificationService;
+import com.shiel.campaignapi.service.PushNotificationService.PushProgress;
+import com.shiel.campaignapi.service.PushNotificationService.SendResult;
 
 @RestController
 @RequestMapping("/push")
@@ -50,8 +53,14 @@ public class PushNotificationController {
 	            return ResponseEntity.badRequest().body("Title and Message are required");
 	        }
 
-	        pushNotificationService.sendNotification(title, message);
-	        return ResponseEntity.ok("Push notification sent successfully!");
+	        int phones = pushNotificationService.broadcast(title, message);
+	        return phones == 0 ? describe(new SendResult(0, 0)) : ResponseEntity.ok("Sending to " + phones + " phones.");
+	    }
+
+	    /** How far the last message to everyone is. */
+	    @GetMapping("/progress")
+	    public PushProgress getProgress() {
+	        return pushNotificationService.getProgress();
 	    }
 	    
 	    @PostMapping("/send-to-user")
@@ -64,24 +73,29 @@ public class PushNotificationController {
 	            return ResponseEntity.badRequest().body("User ID, Title, and Message are required");
 	        }
 
-	        pushNotificationService.sendNotificationToUser(userId, title, message);
-	        return ResponseEntity.ok("Push notification sent to user successfully!");
+	        return describe(pushNotificationService.sendNotificationToUser(userId, title, message));
 	    }
 	    
+	    /**
+	     * Always empty: a token is enough to message that phone, and this address is public.
+	     * Installed apps call it at start, and save their token when it is not in the list.
+	     */
 	    @GetMapping("/get-all-tokens")
 	    public ResponseEntity<List<String>> getAllExpoPushTokens() {
-	        List<String> tokens = expoPushTokenService.findAllTokens();
-
-	        if (tokens.isEmpty()) {
-	            return ResponseEntity.noContent().build(); // 204 No Content
-	        }
-
-	        return ResponseEntity.ok(tokens); // 200 OK with list of tokens
+	        return ResponseEntity.ok(List.of());
 	    }
 
+	    private static ResponseEntity<String> describe(SendResult result) {
+	        if (result.sent() == 0) {
+	            return result.failed() == 0
+	                    ? ResponseEntity.status(HttpStatus.NOT_FOUND).body("No phones are registered for push messages.")
+	                    : ResponseEntity.status(HttpStatus.BAD_GATEWAY)
+	                            .body("The message could not be sent to any of the " + result.failed() + " phones.");
+	        }
+	        String failed = result.failed() == 0 ? "" : ", failed for " + result.failed();
+	        return ResponseEntity.ok("Sent to " + result.sent() + " phones" + failed + ".");
+	    }
 
-	    
-	    
 	    @PostMapping("/manual-trigger")
 	    public ResponseEntity<String> manualTrigger(@RequestBody Map<String, String> request) throws SchedulerException {
 	        String jobName = request.get("jobName");

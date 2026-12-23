@@ -62,13 +62,13 @@ public class SecurityConfiguration {
 						"/meetings/update/*", "/meetings/delete/*", "/users/all", "/zoom-meetings/add",
 						"/zoom-meetings/delete/*", "/zoom-meetings/update/{meetingId}", "/roles/**", "/country/add",
 						"/medias/add", "/medias/update/*", "/medias/delete/*", "/admin/**", "/push/send-token",
-						"/push/send-to-user")
+						"/push/send-to-user", "/push/manual-trigger", "/push/progress")
 				.hasRole("ADMIN")
 
 				.requestMatchers("/booking/add", "/booking/{bookingId}", "/booking/user/{userId}",
 						"/users/update/*", "/users/{userId}", "/users/delete/*", "/booking/isUserBooked",
 						"/booking/delete/{bookingId}", "/dependent/update/{dependentId}", "/dependent/delete/**",
-						"/actuator/quartz/jobs", "/actuator/quartz/jobs/DEFAULT/**", "/push/manual-trigger")
+						"/actuator/quartz/jobs", "/actuator/quartz/jobs/DEFAULT/**")
 				.hasAnyRole("USER", "MANAGER", "ADMIN").and()
 
 				.anonymous(anonymous -> anonymous

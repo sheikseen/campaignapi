@@ -6,7 +6,7 @@ import java.time.ZoneId;
 /** The server clock is UTC, but staff and members read these times as India time. */
 public final class IndiaTime {
 
-	private static final ZoneId INDIA = ZoneId.of("Asia/Kolkata");
+	public static final ZoneId INDIA = ZoneId.of("Asia/Kolkata");
 
 	private IndiaTime() {
 	}
