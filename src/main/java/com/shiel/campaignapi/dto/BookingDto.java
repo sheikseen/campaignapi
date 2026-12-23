@@ -28,6 +28,37 @@ public class BookingDto {
 	private LocalDateTime cancelledAt;
 	private Boolean selfAttending;
 	
+	/** Null in a request means the app did not ask. */
+	private Boolean needsRoom;
+	/** Whether this is the first camp of the person who booked. Null where it is not worked out. */
+	private Boolean firstCamp;
+	/** Staff know that this member came to camps before the app was used. */
+	private boolean cameBefore;
+
+	public Boolean getNeedsRoom() {
+		return needsRoom;
+	}
+
+	public void setNeedsRoom(Boolean needsRoom) {
+		this.needsRoom = needsRoom;
+	}
+
+	public Boolean getFirstCamp() {
+		return firstCamp;
+	}
+
+	public void setFirstCamp(Boolean firstCamp) {
+		this.firstCamp = firstCamp;
+	}
+
+	public boolean isCameBefore() {
+		return cameBefore;
+	}
+
+	public void setCameBefore(boolean cameBefore) {
+		this.cameBefore = cameBefore;
+	}
+
 	@JsonProperty("isBookingForSelf")
 	private boolean isBookingForSelf;
 

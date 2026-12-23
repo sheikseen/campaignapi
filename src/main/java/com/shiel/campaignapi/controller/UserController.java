@@ -1,5 +1,8 @@
 package com.shiel.campaignapi.controller;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.mail.MailException;
 import java.util.stream.Collectors;
 import com.shiel.campaignapi.entity.ActivityLog.Action;
 import com.shiel.campaignapi.service.ActivityLogService;
@@ -39,6 +42,7 @@ import java.util.Optional;
 @RequestMapping("/users")
 @RestController
 public class UserController {
+	private static final Logger logger = LoggerFactory.getLogger(UserController.class);
 	private final UserService userService;
 	@Autowired
 	UserRepository userRepository;
@@ -170,7 +174,12 @@ public class UserController {
 		userRepository.save(user);
 
 		userService.invalidatePasswordResetToken(token);
-		userService.sendUpdateEmail(user.getEmail(), user.getFullName(), "Password Reset");
+		try {
+			userService.sendUpdateEmail(user.getEmail(), user.getFullName(), "Password Reset");
+		} catch (MailException e) {
+			// The password is changed already, so this must not look like a failure.
+			logger.warn("The password reset notice could not be sent", e);
+		}
 
 		return ResponseEntity.ok("Password reset successfully");
 	}

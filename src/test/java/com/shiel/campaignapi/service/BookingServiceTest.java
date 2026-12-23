@@ -52,6 +52,7 @@ class BookingServiceTest {
 		service.userRepository = mock(UserRepository.class);
 		service.dependentRepository = mock(DependentRepository.class);
 		service.entityManager = mock(EntityManager.class);
+		service.firstCamps = mock(FirstCamps.class);
 
 		event.setEventId(1L);
 		event.setSeats(10);
@@ -119,7 +120,7 @@ class BookingServiceTest {
 		when(service.userRepository.findById(20)).thenReturn(Optional.of(member));
 		signIn(booker, "ROLE_MANAGER");
 
-		BookingDto saved = service.addBookingFor(new BookingRequest(20, 1L, true, List.of(child(8), child(3))));
+		BookingDto saved = service.addBookingFor(new BookingRequest(20, 1L, true, List.of(child(8), child(3)), false));
 
 		assertEquals(20, saved.getUser().getUserId());
 		assertEquals(0, new BigDecimal("1000").compareTo(saved.getTotalAmount()));
@@ -131,12 +132,12 @@ class BookingServiceTest {
 	void staffCannotBookTwiceOrForAnEventThatIsOver() {
 		when(service.userRepository.findById(7)).thenReturn(Optional.of(booker));
 		when(bookings.findByUserIdAndEventId(booker, event)).thenReturn(Optional.of(booking));
-		assertStatus(HttpStatus.CONFLICT, () -> service.addBookingFor(new BookingRequest(7, 1L, true, null)));
+		assertStatus(HttpStatus.CONFLICT, () -> service.addBookingFor(new BookingRequest(7, 1L, true, null, false)));
 
 		booking.setBookingStatus(BookingStatus.CANCELLED);
 		event.setStatus(Event.EventStatus.COMPLETED);
-		assertStatus(HttpStatus.CONFLICT, () -> service.addBookingFor(new BookingRequest(7, 1L, true, null)));
-		assertThrows(IllegalArgumentException.class, () -> service.addBookingFor(new BookingRequest(7, 1L, false, null)));
+		assertStatus(HttpStatus.CONFLICT, () -> service.addBookingFor(new BookingRequest(7, 1L, true, null, false)));
+		assertThrows(IllegalArgumentException.class, () -> service.addBookingFor(new BookingRequest(7, 1L, false, null, false)));
 		verify(service.eventRepository, never()).takeSeats(anyLong(), anyInt());
 	}
 
@@ -410,5 +411,27 @@ class BookingServiceTest {
 		assertEquals(new BigDecimal("400"), event.feeForAge(6));
 		assertEquals(new BigDecimal("400"), event.feeForAge(12));
 		assertEquals(new BigDecimal("600"), event.feeForAge(13));
+	}
+
+	@Test
+	void aRoomIsOnlyForEventsWithRooms() {
+		assertStatus(HttpStatus.CONFLICT, () -> service.setNeedsRoom(5L, true));
+		event.setRoomsAvailable(true);
+		assertTrue(service.setNeedsRoom(5L, true).getNeedsRoom());
+		event.setRoomsAvailable(false);
+		assertFalse(booking.isNeedsRoom());
+		booking.setBookingStatus(BookingStatus.CANCELLED);
+		assertStatus(HttpStatus.CONFLICT, () -> service.setNeedsRoom(5L, false));
+	}
+
+	@Test
+	void anAppThatDoesNotAskKeepsTheRoom() {
+		event.setRoomsAvailable(true);
+		booking.setNeedsRoom(true);
+		when(bookings.findByUserIdAndEventId(booker, event)).thenReturn(Optional.of(booking));
+		BookingDto more = new BookingDto();
+		more.setEventId(1L);
+		more.setDependents(List.of(child(8)));
+		assertTrue(service.saveBooking(more).isNeedsRoom());
 	}
 }

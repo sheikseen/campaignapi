@@ -86,6 +86,10 @@ public class Booking implements Serializable, Attendee {
 	@Column(name = "selfattending")
 	private Boolean selfAttending;
 
+	/** One answer for the whole booking. Null on bookings made before this column existed. */
+	@Column(name = "needsroom")
+	private Boolean needsRoom;
+
 	@ManyToOne
 	@JoinColumn(name = "userid", referencedColumnName = "userid")
 	private User userId;
@@ -299,6 +303,16 @@ public class Booking implements Serializable, Attendee {
 
 	public void setSelfAttending(Boolean selfAttending) {
 		this.selfAttending = selfAttending;
+	}
+
+	/** Always false while the event has no rooms, or when nobody on this booking comes. */
+	public boolean isNeedsRoom() {
+		return Boolean.TRUE.equals(needsRoom) && eventId != null && eventId.isRoomsAvailable()
+				&& bookingStatus != BookingStatus.CANCELLED && bookingStatus != BookingStatus.REJECTED;
+	}
+
+	public void setNeedsRoom(boolean needsRoom) {
+		this.needsRoom = needsRoom;
 	}
 
 	/** Whether the person who booked has a seat, and not only their family. */

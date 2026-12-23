@@ -10,6 +10,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
@@ -101,7 +103,7 @@ public class AdminService {
 	}
 
 	public PageResponse<BookingDto> findBookings(String q, Long eventId, Booking.BookingStatus status,
-			Pageable pageable) {
+			boolean firstCamp, boolean needsRoom, Pageable pageable) {
 		Specification<Booking> filter = (root, query, cb) -> {
 			List<Predicate> all = new ArrayList<>();
 			if (hasText(q)) {
@@ -116,9 +118,20 @@ public class AdminService {
 			if (status != null) {
 				all.add(cb.equal(root.get("bookingStatus"), status));
 			}
+			if (firstCamp) {
+				all.add(FirstCamps.isFirst(root, query, cb));
+			}
+			if (needsRoom) {
+				all.add(cb.isTrue(root.get("needsRoom")));
+				all.add(cb.isTrue(root.get("eventId").get("roomsAvailable")));
+				all.add(cb.not(root.get("bookingStatus").in(Booking.BookingStatus.CANCELLED,
+						Booking.BookingStatus.REJECTED)));
+			}
 			return cb.and(all.toArray(Predicate[]::new));
 		};
-		return PageResponse.of(bookingRepository.findAll(filter, pageable).map(bookingService::mapToBookingDto));
+		Page<Booking> page = bookingRepository.findAll(filter, pageable);
+		return PageResponse.of(new PageImpl<>(bookingService.mapWithFirstCamps(page.getContent()), pageable,
+				page.getTotalElements()));
 	}
 
 	public PageResponse<ActivityLog> findActivity(String q, String type, Pageable pageable) {

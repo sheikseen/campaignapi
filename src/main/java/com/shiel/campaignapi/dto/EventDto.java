@@ -27,6 +27,17 @@ public class EventDto implements Serializable {
 		this.reminder = reminder;
 	}
 
+	/** Null in an update keeps the current value, because older versions of the mobile app do not send it. */
+	private Boolean roomsAvailable;
+
+	public Boolean getRoomsAvailable() {
+		return roomsAvailable;
+	}
+
+	public void setRoomsAvailable(Boolean roomsAvailable) {
+		this.roomsAvailable = roomsAvailable;
+	}
+
 	private int seats;
 
 	@Digits(integer = 10, fraction = 2, message = "Amount has exceeded the allowed precision")

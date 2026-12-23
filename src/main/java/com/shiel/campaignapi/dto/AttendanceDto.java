@@ -19,6 +19,6 @@ public record AttendanceDto(Long eventId, String title, String place, Date start
 	public record Participant(Long bookingId, String bookingNo, Long dependentId, String name, String phone,
 			String place, Integer age, String gender, String relation, Booking.BookingStatus bookingStatus,
 			LocalDateTime checkedInAt, BigDecimal amount, Integer checkedInBy, String checkedInByName,
-			BigDecimal received, ReceivedVia receivedVia) {
+			BigDecimal received, ReceivedVia receivedVia, boolean firstCamp, boolean needsRoom) {
 	}
 }

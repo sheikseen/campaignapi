@@ -100,8 +100,10 @@ public class AdminController {
 	@GetMapping("/bookings")
 	public PageResponse<BookingDto> getBookings(@RequestParam(required = false) String q,
 			@RequestParam(required = false) Long eventId, @RequestParam(required = false) Booking.BookingStatus status,
+			@RequestParam(defaultValue = "false") boolean firstCamp,
+			@RequestParam(defaultValue = "false") boolean needsRoom,
 			@PageableDefault(size = 20, sort = "bookingId", direction = Sort.Direction.DESC) Pageable pageable) {
-		return adminService.findBookings(q, eventId, status, pageable);
+		return adminService.findBookings(q, eventId, status, firstCamp, needsRoom, pageable);
 	}
 
 	/** Adds a booking for a member who does not use the app. */
@@ -111,6 +113,23 @@ public class AdminController {
 		activityLog.record(Action.BOOKING_ADDED, booking.getBookingId(), booking.getUser().getFullName() + ", "
 				+ booking.getEvent().getTitle() + ", " + booking.getBookingNo());
 		return booking;
+	}
+
+	@PostMapping("/bookings/{bookingId}/room")
+	public BookingDto setNeedsRoom(@PathVariable Long bookingId, @RequestParam boolean needed) {
+		BookingDto booking = bookingService.setNeedsRoom(bookingId, needed);
+		activityLog.record(Action.BOOKING_ROOM_CHANGED, bookingId, booking.getUser().getFullName() + ", "
+				+ booking.getEvent().getTitle() + ", " + (needed ? "needs a room" : "needs no room"));
+		return booking;
+	}
+
+	/** true: the member is not shown as new any more. */
+	@PostMapping("/bookings/members/{userId}/came-before")
+	public Map<String, Boolean> setCameBefore(@PathVariable Integer userId, @RequestParam boolean cameBefore) {
+		User member = bookingService.setCameBefore(userId, cameBefore);
+		activityLog.record(Action.USER_UPDATED, userId,
+				member.getFullName() + (cameBefore ? ", came to camps before" : ", new member"));
+		return Map.of("cameBefore", cameBefore);
 	}
 
 	@GetMapping("/bookings/members")

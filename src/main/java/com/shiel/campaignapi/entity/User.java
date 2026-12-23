@@ -49,6 +49,21 @@ public class User implements UserDetails {
 	@Column(name = "status", nullable = true)
 	private UserStatus status;
 
+	/** Set by staff for someone who came to camps before the app was used. */
+	@JsonIgnore
+	@Column(name = "camebefore")
+	private Boolean cameBefore;
+
+	@JsonIgnore
+	public boolean isCameBefore() {
+		return Boolean.TRUE.equals(cameBefore);
+	}
+
+	@JsonIgnore
+	public void setCameBefore(boolean cameBefore) {
+		this.cameBefore = cameBefore;
+	}
+
 	@CreationTimestamp
 	@Column(updatable = false, name = "createdat")
 	private Date createdAt;

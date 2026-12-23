@@ -45,6 +45,7 @@ public class EventService {
 			event.setChildAmount(eventDto.getChildAmount());
 			event.setSeats(eventDto.getSeats());
 			event.setStatus(Event.EventStatus.CREATED);
+			event.setRoomsAvailable(Boolean.TRUE.equals(eventDto.getRoomsAvailable()));
 			event.setMap(eventDto.getMap());
 			event.setImage(eventDto.getImage());
 			
@@ -94,6 +95,9 @@ public class EventService {
 				event.setChildAmount(eventDto.getChildAmount());
 				event.setSeats(eventDto.getSeats());
 				event.setStatus(eventDto.getStatus());
+				if (eventDto.getRoomsAvailable() != null) {
+					event.setRoomsAvailable(eventDto.getRoomsAvailable());
+				}
 				event.setMap(eventDto.getMap());
 				event.setImage(eventDto.getImage());
 				return eventRepository.save(event);
@@ -143,6 +147,7 @@ public class EventService {
 		eventDto.setMap(event.getMap());
 		eventDto.setImage(event.getImage());
 		eventDto.setReminder(event.isReminder());
+		eventDto.setRoomsAvailable(event.isRoomsAvailable());
 		return eventDto;
 
 	}

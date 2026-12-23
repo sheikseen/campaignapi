@@ -84,6 +84,9 @@ public class BookingService {
 	@Autowired
 	private static final Logger logger = LoggerFactory.getLogger(BookingService.class);
 
+	@Autowired
+	FirstCamps firstCamps;
+
 	public BookingService(BookingRepository bookingRepository) {
 		this.bookingRepository = bookingRepository;
 
@@ -121,6 +124,7 @@ public class BookingService {
 		bookingDto.setBookingForSelf(request.self());
 		bookingDto.setDependents(family);
 		bookingDto.setAmountPaid(BigDecimal.ZERO);
+		bookingDto.setNeedsRoom(request.needsRoom());
 		Booking booking = saveBooking(bookingDto, booker);
 		if (booking.getDependents() == null) {
 			booking.setDependents(new ArrayList<>());
@@ -217,6 +221,10 @@ public class BookingService {
 				if (isNewBooking || Booking.BookingStatus.CANCELLED.equals(booking.getBookingStatus())) {
 					booking.setBookingStatus(Booking.BookingStatus.DEPENDENT);
 				}
+			}
+
+			if (bookingDto.getNeedsRoom() != null) {
+				booking.setNeedsRoom(bookingDto.getNeedsRoom());
 			}
 
 			List<Dependent> newDependents = new ArrayList<>();
@@ -376,6 +384,7 @@ public class BookingService {
 				eventDto.setSeats(event.getSeats());
 				eventDto.setSeatsBooked(event.getSeatsBooked());
 				eventDto.setStatus(event.getStatus());
+				eventDto.setRoomsAvailable(event.isRoomsAvailable());
 				bookingDto.setEvent(eventDto);
 			}
 
@@ -477,6 +486,7 @@ public class BookingService {
 				eventDto.setSeats(event.getSeats());
 				eventDto.setSeatsBooked(event.getSeatsBooked());
 				eventDto.setStatus(event.getStatus());
+				eventDto.setRoomsAvailable(event.isRoomsAvailable());
 				bookingDto.setEvent(eventDto);
 			}
 
@@ -496,7 +506,7 @@ public class BookingService {
 			List<Booking> bookings = bookingRepository.findByEventId(eventId);
 			logger.debug("Found {} bookings for event ID: {}", bookings.size(), eventId.getEventId());
 
-			List<BookingDto> bookingDtos = bookings.stream().map(this::mapToBookingDto).collect(Collectors.toList());
+			List<BookingDto> bookingDtos = mapWithFirstCamps(bookings);
 			logger.info("Mapped {} bookings to BookingDtos.", bookingDtos.size());
 
 			return bookingDtos;
@@ -512,7 +522,7 @@ public class BookingService {
 			List<Booking> bookings = bookingRepository.findByUserId(userId);
 			logger.debug("Found {} bookings for user ID: {}", bookings.size(), userId.getUserId());
 
-			List<BookingDto> bookingDtos = bookings.stream().map(this::mapToBookingDto).collect(Collectors.toList());
+			List<BookingDto> bookingDtos = mapWithFirstCamps(bookings);
 			logger.info("Mapped {} bookings to BookingDtos.", bookingDtos.size());
 
 			return bookingDtos;
@@ -706,6 +716,7 @@ public class BookingService {
 		Map<Integer, User> staff = userRepository.findAllById(staffIds).stream()
 				.collect(Collectors.toMap(User::getUserId, user -> user));
 
+		Set<Long> first = firstCamps.among(bookings);
 		List<AttendanceDto.Participant> participants = new ArrayList<>();
 		for (Booking booking : bookings) {
 			if (booking.isBookerAttending()) {
@@ -715,7 +726,8 @@ public class BookingService {
 						booking.getBookingStatus(), booking.getCheckedInAt(), booking.fee(),
 						idOf(staff.get(booking.getCheckedInBy())), nameOf(staff.get(booking.getCheckedInBy())),
 						maySeePayment(booking) ? booking.getReceivedAmount() : null,
-						maySeePayment(booking) ? booking.getReceivedVia() : null));
+						maySeePayment(booking) ? booking.getReceivedVia() : null,
+						first.contains(booking.getBookingId()), booking.isNeedsRoom()));
 			}
 			for (Dependent dependent : booking.getDependents()) {
 				participants.add(new AttendanceDto.Participant(booking.getBookingId(), booking.getBookingNo(),
@@ -724,7 +736,8 @@ public class BookingService {
 						booking.getBookingStatus(), dependent.getCheckedInAt(), dependent.fee(),
 						idOf(staff.get(dependent.getCheckedInBy())), nameOf(staff.get(dependent.getCheckedInBy())),
 						maySeePayment(dependent) ? dependent.getReceivedAmount() : null,
-						maySeePayment(dependent) ? dependent.getReceivedVia() : null));
+						maySeePayment(dependent) ? dependent.getReceivedVia() : null, false,
+						booking.isNeedsRoom()));
 			}
 		}
 		participants.sort(Comparator.comparing(AttendanceDto.Participant::name, String.CASE_INSENSITIVE_ORDER));
@@ -756,6 +769,37 @@ public class BookingService {
 		bookingDto.setCheckedInAt(booking.getCheckedInAt());
 		bookingDto.setCancelledAt(booking.getCancelledAt());
 		bookingDto.setSelfAttending(booking.isBookerAttending());
+		bookingDto.setNeedsRoom(booking.isNeedsRoom());
+		bookingDto.setCameBefore(booking.getUserId() != null && booking.getUserId().isCameBefore());
+	}
+
+	/** For lists: works out in one query which bookings are a first camp. */
+	public List<BookingDto> mapWithFirstCamps(List<Booking> bookings) {
+		Set<Long> first = firstCamps.among(bookings);
+		return bookings.stream().map(booking -> {
+			BookingDto bookingDto = mapToBookingDto(booking);
+			bookingDto.setFirstCamp(first.contains(booking.getBookingId()));
+			return bookingDto;
+		}).collect(Collectors.toList());
+	}
+
+	@Transactional
+	public BookingDto setNeedsRoom(Long bookingId, boolean needsRoom) {
+		Booking booking = findForCheckIn(bookingId);
+		if (!booking.getEventId().isRoomsAvailable()) {
+			throw new ResponseStatusException(HttpStatus.CONFLICT, "This event has no rooms.");
+		}
+		booking.setNeedsRoom(needsRoom);
+		return mapToBookingDto(bookingRepository.save(booking));
+	}
+
+	/** For someone who came to camps before the app was used, so they are not shown as new. */
+	@Transactional
+	public User setCameBefore(Integer userId, boolean cameBefore) {
+		User member = userRepository.findById(userId)
+				.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "This member was not found."));
+		member.setCameBefore(cameBefore);
+		return userRepository.save(member);
 	}
 
 	public BookingDto mapToBookingDto(Booking booking) {
@@ -802,6 +846,7 @@ public class BookingService {
 				eventDto.setSeats(event.getSeats());
 				eventDto.setSeatsBooked(event.getSeatsBooked());
 				eventDto.setStatus(event.getStatus());
+				eventDto.setRoomsAvailable(event.isRoomsAvailable());
 				eventDto.setMap(event.getMap());
 				eventDto.setImage(event.getImage());
 				eventDto.setReminder(event.isReminder());

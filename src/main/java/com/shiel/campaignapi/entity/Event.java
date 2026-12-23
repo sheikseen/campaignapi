@@ -63,6 +63,18 @@ public class Event implements Serializable {
 	@Column(name = "reminder")
 	private Boolean reminder;
 
+	/** Whether people can ask for a room when they book. Null on older events counts as no. */
+	@Column(name = "roomsavailable")
+	private Boolean roomsAvailable;
+
+	public boolean isRoomsAvailable() {
+		return Boolean.TRUE.equals(roomsAvailable);
+	}
+
+	public void setRoomsAvailable(boolean roomsAvailable) {
+		this.roomsAvailable = roomsAvailable;
+	}
+
 	public boolean isReminder() {
 		return Boolean.TRUE.equals(reminder);
 	}

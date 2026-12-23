@@ -26,7 +26,7 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
-import java.util.Random;
+import java.security.SecureRandom;
 
 @Service
 public class UserService {
@@ -35,6 +35,12 @@ public class UserService {
 	private final PasswordResetTokenRepository passwordResetTokenRepository;
 	private final PasswordEncoder passwordEncoder;
 	private static final Logger logger = LoggerFactory.getLogger(UserService.class);
+	private static final SecureRandom RANDOM = new SecureRandom();
+	private static final int CODE_MINUTES = 10;
+	private static final int MOST_WRONG_CODES = 20;
+	private int wrongCodes;
+	private LocalDateTime countingSince = LocalDateTime.MIN;
+
 	@Autowired
 	private JavaMailSender mailSender;
 
@@ -172,16 +178,17 @@ public class UserService {
 		}
 
 		User user = userOpt.get();
+		// Only the newest code works, so asking again and again does not make guessing easier.
+		passwordResetTokenRepository.deleteOld(user, LocalDateTime.now());
 		String otp = generateOtp();
-		LocalDateTime expiryDate = LocalDateTime.now().plusMinutes(10);
+		LocalDateTime expiryDate = LocalDateTime.now().plusMinutes(CODE_MINUTES);
 		PasswordResetToken resetToken = new PasswordResetToken(otp, user, expiryDate);
 		passwordResetTokenRepository.save(resetToken);
 		return resetToken;
 	}
 
 	public String generateOtp() {
-		Random random = new Random();
-		int otp = 100000 + random.nextInt(900000);
+		int otp = 100000 + RANDOM.nextInt(900000);
 		return String.valueOf(otp);
 	}
 
@@ -200,11 +207,28 @@ public class UserService {
 		mailSender.send(email);
 	}
 
-	public PasswordResetToken validatePasswordResetToken(String otp) {
-		return passwordResetTokenRepository.findByToken(otp).filter(t -> t.getExpiryDate().isAfter(LocalDateTime.now()))
-				.orElseThrow(
-						() -> new UserBadCredential("Invalid or expired password reset token", "Incorect Tocken", 400));
-
+	/**
+	 * The mobile app sends only the code, not whose code it is, so a wrong code cannot be counted per member. After too
+	 * many wrong ones from anybody, every open code stops working.
+	 */
+	public synchronized PasswordResetToken validatePasswordResetToken(String otp) {
+		LocalDateTime now = LocalDateTime.now();
+		Optional<PasswordResetToken> found = passwordResetTokenRepository.findByToken(otp)
+				.filter(t -> t.getExpiryDate().isAfter(now));
+		if (found.isPresent()) {
+			return found.get();
+		}
+		if (countingSince.isBefore(now.minusMinutes(CODE_MINUTES))) {
+			countingSince = now;
+			wrongCodes = 0;
+		}
+		if (++wrongCodes >= MOST_WRONG_CODES) {
+			logger.warn("{} wrong password reset codes, all open codes are cancelled", wrongCodes);
+			passwordResetTokenRepository.deleteAllInBatch();
+			wrongCodes = 0;
+		}
+		throw new UserBadCredential("This code is wrong or too old. Check it, or ask for a new code.", "Incorrect code",
+				400);
 	}
 
 	public void invalidatePasswordResetToken(PasswordResetToken token) {
