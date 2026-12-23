@@ -10,7 +10,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
 
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 
@@ -18,6 +20,7 @@ import com.shiel.campaignapi.config.CurrentUser;
 import com.shiel.campaignapi.dto.AttendanceDto;
 import com.shiel.campaignapi.dto.BookingDto;
 import com.shiel.campaignapi.dto.EventDto;
+import com.shiel.campaignapi.dto.MemberDto;
 import com.shiel.campaignapi.dto.PageResponse;
 import com.shiel.campaignapi.dto.RevenueReportDto;
 import com.shiel.campaignapi.dto.SignupUserDto;
@@ -70,6 +73,17 @@ public class AdminService {
 			return cb.and(all.toArray(Predicate[]::new));
 		};
 		return PageResponse.of(userRepository.findAll(filter, pageable).map(userService::mapUserToDto));
+	}
+
+	/** For adding a booking. Short searches find nothing, so the list of members cannot be read page by page. */
+	public List<MemberDto> findMembers(String q) {
+		if (q == null || q.trim().length() < 3) {
+			return List.of();
+		}
+		Specification<User> filter = (root, query, cb) -> cb.and(
+				contains(cb, q, root.get("fullName"), root.get("phone")),
+				cb.or(cb.isNull(root.get("status")), cb.notEqual(root.get("status"), User.UserStatus.DEACTIVATED)));
+		return userRepository.findAll(filter, PageRequest.of(0, 10, Sort.by("fullName"))).map(MemberDto::of).getContent();
 	}
 
 	public PageResponse<EventDto> findEvents(String q, Event.EventStatus status, Pageable pageable) {

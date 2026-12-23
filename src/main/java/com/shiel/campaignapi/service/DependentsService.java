@@ -31,26 +31,35 @@ public class DependentsService {
 		this.bookingRepository = bookingRepository;
 	}
 
+	/** Returns null when there is no such dependent. A new age can change the fee, and then the booking total too. */
+	@Transactional
 	public Dependent updateDependent(DependentDto dependentDto) {
-		try {
-			Optional<Dependent> dependentOptional = dependentRepository.findById(dependentDto.getDependentId());
-			if (dependentOptional.isPresent()) {
-				Dependent dependent = dependentOptional.get();
-				CurrentUser.requireSelfOrAdmin(dependent.ownerId());
+		requireAge(dependentDto);
+		Booking booking = bookingRepository.findForUpdateByDependent(dependentDto.getDependentId()).orElse(null);
+		Dependent dependent = dependentRepository.findById(dependentDto.getDependentId()).orElse(null);
+		if (dependent == null) {
+			return null;
+		}
+		CurrentUser.requireSelfOrStaff(dependent.ownerId());
 
-				dependent.setName(dependentDto.getName());
-				dependent.setPhone(dependentDto.getPhone());
-				dependent.setPlace(dependentDto.getPlace());
-				dependent.setGender(dependentDto.getGender());
-				dependent.setAge(dependentDto.getAge());
-				dependent.setRelation(dependentDto.getRelation());
+		if (booking != null && booking.getEventId() != null && booking.getTotalAmount() != null) {
+			booking.setTotalAmount(booking.getTotalAmount()
+					.subtract(booking.getEventId().feeForAge(dependent.getAge()))
+					.add(booking.getEventId().feeForAge(dependentDto.getAge())));
+			bookingRepository.save(booking);
+		}
+		dependent.setName(dependentDto.getName());
+		dependent.setPhone(dependentDto.getPhone());
+		dependent.setPlace(dependentDto.getPlace());
+		dependent.setGender(dependentDto.getGender());
+		dependent.setAge(dependentDto.getAge());
+		dependent.setRelation(dependentDto.getRelation());
+		return dependentRepository.save(dependent);
+	}
 
-				return dependentRepository.save(dependent);
-			} else {
-				return null;
-			}
-		} catch (Exception e) {
-			throw new RuntimeException("Error updating dependent", e);
+	static void requireAge(DependentDto dependent) {
+		if (dependent.getAge() == null || dependent.getAge() < 0 || dependent.getAge() > 120) {
+			throw new IllegalArgumentException("Every participant needs an age from 0 to 120");
 		}
 	}
 

@@ -22,6 +22,7 @@ import org.springframework.web.server.ResponseStatusException;
 import com.shiel.campaignapi.config.IndiaTime;
 import com.shiel.campaignapi.dto.AttendanceDto;
 import com.shiel.campaignapi.dto.BookingDto;
+import com.shiel.campaignapi.dto.BookingRequest;
 import com.shiel.campaignapi.dto.CheckInRequest;
 import com.shiel.campaignapi.dto.DependentDto;
 import com.shiel.campaignapi.entity.Attendee.ReceivedVia;
@@ -97,6 +98,70 @@ class BookingServiceTest {
 		RuntimeException thrown = assertThrows(RuntimeException.class, action::run);
 		Throwable cause = thrown instanceof ResponseStatusException ? thrown : thrown.getCause();
 		assertEquals(expected, ((ResponseStatusException) cause).getStatusCode());
+	}
+
+	private static DependentDto child(int age) {
+		DependentDto child = new DependentDto();
+		child.setDependentId(9L);
+		child.setName("Anu");
+		child.setPlace("Kochi");
+		child.setGender("Male");
+		child.setAge(age);
+		child.setRelation(Dependent.Relation.SON);
+		return child;
+	}
+
+	@Test
+	void staffBookForAMemberAndNotForThemselves() {
+		User member = new User();
+		member.setUserId(20);
+		member.setFullName("Member").setEmail("member@example.com").setAge(35);
+		when(service.userRepository.findById(20)).thenReturn(Optional.of(member));
+		signIn(booker, "ROLE_MANAGER");
+
+		BookingDto saved = service.addBookingFor(new BookingRequest(20, 1L, true, List.of(child(8), child(3))));
+
+		assertEquals(20, saved.getUser().getUserId());
+		assertEquals(0, new BigDecimal("1000").compareTo(saved.getTotalAmount()));
+		assertFalse(saved.getIsPaid());
+		verify(service.eventRepository).takeSeats(1L, 3);
+	}
+
+	@Test
+	void staffCannotBookTwiceOrForAnEventThatIsOver() {
+		when(service.userRepository.findById(7)).thenReturn(Optional.of(booker));
+		when(bookings.findByUserIdAndEventId(booker, event)).thenReturn(Optional.of(booking));
+		assertStatus(HttpStatus.CONFLICT, () -> service.addBookingFor(new BookingRequest(7, 1L, true, null)));
+
+		booking.setBookingStatus(BookingStatus.CANCELLED);
+		event.setStatus(Event.EventStatus.COMPLETED);
+		assertStatus(HttpStatus.CONFLICT, () -> service.addBookingFor(new BookingRequest(7, 1L, true, null)));
+		assertThrows(IllegalArgumentException.class, () -> service.addBookingFor(new BookingRequest(7, 1L, false, null)));
+		verify(service.eventRepository, never()).takeSeats(anyLong(), anyInt());
+	}
+
+	@Test
+	void aNewAgeChangesTheTotalAndOnlyStaffOrTheOwnerCanEdit() {
+		Dependent dependent = addDependent(9, 8);
+		booking.setTotalAmount(new BigDecimal("1000"));
+		when(bookings.findForUpdateByDependent(9L)).thenReturn(Optional.of(booking));
+		when(service.dependentRepository.findById(9L)).thenReturn(Optional.of(dependent));
+		when(service.dependentRepository.save(any())).thenAnswer(call -> call.getArgument(0));
+		DependentsService family = new DependentsService(service.dependentRepository, bookings);
+		User other = new User();
+		other.setUserId(99);
+
+		signIn(other, "ROLE_USER");
+		assertStatus(HttpStatus.FORBIDDEN, () -> family.updateDependent(child(3)));
+		assertEquals(new BigDecimal("1000"), booking.getTotalAmount());
+
+		signIn(other, "ROLE_MANAGER");
+		family.updateDependent(child(13));
+		assertEquals(new BigDecimal("1200"), booking.getTotalAmount());
+		family.updateDependent(child(5));
+		assertEquals(new BigDecimal("600"), booking.getTotalAmount());
+		assertEquals("Anu", dependent.getName());
+		assertThrows(IllegalArgumentException.class, () -> family.updateDependent(child(-1)));
 	}
 
 	@Test

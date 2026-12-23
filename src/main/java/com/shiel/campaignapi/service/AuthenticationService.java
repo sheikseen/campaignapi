@@ -2,7 +2,10 @@ package com.shiel.campaignapi.service;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.UUID;
+import java.util.stream.Stream;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -12,12 +15,14 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
+import com.shiel.campaignapi.dto.NewMemberRequest;
 import com.shiel.campaignapi.dto.SigninUserDto;
 import com.shiel.campaignapi.dto.SignupUserDto;
 import com.shiel.campaignapi.entity.Country;
 import com.shiel.campaignapi.entity.Role;
 import com.shiel.campaignapi.entity.User;
 import com.shiel.campaignapi.exception.UserBadCredential;
+import com.shiel.campaignapi.exception.UserBadRequest;
 import com.shiel.campaignapi.exception.UserIllegalArgumentException;
 import com.shiel.campaignapi.exception.UserNotFoundException;
 import com.shiel.campaignapi.repository.CountryRepository;
@@ -43,6 +48,60 @@ public class AuthenticationService {
 		this.countryRepository = countryRepository;
 
 		logger.info("AuthenticationService initialized.");
+	}
+
+	/** Refuses details that are missing, not valid or already in use. */
+	public void checkSignup(SignupUserDto signupUserDto) {
+		if (Stream.of(signupUserDto.getFullName(), signupUserDto.getEmail(), signupUserDto.getPassword(),
+				signupUserDto.getPhone(), signupUserDto.getPlace(), signupUserDto.getGender(), signupUserDto.getAge(),
+				signupUserDto.getCountryId()).anyMatch(Objects::isNull)) {
+			throw new UserBadRequest("Please fill in all the fields.", "Missing details", 400);
+		}
+
+		try {
+			int age = signupUserDto.getAge();
+			if (age < 15 || age > 100) {
+				 throw new UserBadRequest("Invalid Age", "Age must be between 15 and 100!", 400);
+			}
+		} catch (NumberFormatException e) {
+			 throw new UserBadRequest("Invalid Age Format", "Invalid age format!", 400);
+		}
+
+		if (!signupUserDto.getPhone().matches("^\\+?[1-9]\\d{8,11}$")) {
+			  throw new UserBadRequest("Invalid Phone Number", "Invalid phone number", 400);
+		}
+
+		if (existsByPhone(signupUserDto.getPhone())) {
+			  throw new UserBadRequest("Duplicate Phone Number", "Phone Number is already taken!", 400);
+		}
+		if (existsByEmail(signupUserDto.getEmail())) {
+			  throw new UserBadRequest("Duplicate Email ID", "Email ID is already taken!", 400);
+		}
+	}
+
+	/**
+	 * An account for someone who books without the app. Nobody knows its password. To use the app, the member needs a
+	 * real email on the account and then "Forgot password".
+	 */
+	public User addMember(NewMemberRequest member) {
+		boolean hasEmail = member.email() != null && !member.email().isBlank();
+		if (hasEmail && !isEmail(member.email())) {
+			throw new IllegalArgumentException("Enter a valid email or leave it empty");
+		}
+		SignupUserDto account = new SignupUserDto();
+		account.setFullName(member.fullName());
+		account.setPhone(member.phone());
+		account.setAge(member.age());
+		account.setGender(member.gender());
+		account.setPlace(member.place());
+		// The column is required and unique. Mail to .local addresses goes nowhere.
+		account.setEmail(hasEmail || member.phone() == null ? member.email()
+				: member.phone().replaceAll("\\D", "") + "@no-email.local");
+		account.setPassword(UUID.randomUUID().toString());
+		account.setCountryId(countryRepository.findByCountryCode("+91")
+				.orElseThrow(() -> new IllegalStateException("India is missing in the country table")).getCountryId());
+		checkSignup(account);
+		return signup(account);
 	}
 
 	public User signup(SignupUserDto signupUserDto) {

@@ -42,6 +42,7 @@ import com.shiel.campaignapi.config.CurrentUser;
 import com.shiel.campaignapi.config.IndiaTime;
 import com.shiel.campaignapi.dto.AttendanceDto;
 import com.shiel.campaignapi.dto.BookingDto;
+import com.shiel.campaignapi.dto.BookingRequest;
 import com.shiel.campaignapi.dto.CheckInRequest;
 import com.shiel.campaignapi.dto.DependentDto;
 import com.shiel.campaignapi.dto.EventDto;
@@ -88,8 +89,53 @@ public class BookingService {
 
 	}
 
+	/** For people who do not book in the app themselves. */
+	@Transactional
+	public BookingDto addBookingFor(BookingRequest request) {
+		if (request.userId() == null || request.eventId() == null) {
+			throw new IllegalArgumentException("Choose a member and an event");
+		}
+		List<DependentDto> family = request.dependents() == null ? List.of() : request.dependents();
+		if (!request.self() && family.isEmpty()) {
+			throw new IllegalArgumentException("Nobody is chosen for this booking");
+		}
+		family.forEach(DependentsService::requireAge);
+		User booker = userRepository.findById(request.userId())
+				.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "This member was not found."));
+		if (booker.getStatus() == User.UserStatus.DEACTIVATED) {
+			throw new ResponseStatusException(HttpStatus.CONFLICT, "This member is deactivated.");
+		}
+		Event event = eventRepository.findById(request.eventId().toString())
+				.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "This event was not found."));
+		if (event.getStatus() == Event.EventStatus.CANCELLED || event.getStatus() == Event.EventStatus.COMPLETED) {
+			throw new ResponseStatusException(HttpStatus.CONFLICT, "This event is over or cancelled.");
+		}
+		bookingRepository.findByUserIdAndEventId(booker, event)
+				.filter(existing -> existing.getBookingStatus() != Booking.BookingStatus.CANCELLED).ifPresent(existing -> {
+					throw new ResponseStatusException(HttpStatus.CONFLICT, booker.getFullName()
+							+ " already has a booking for this event: " + existing.getBookingNo() + ".");
+				});
+
+		BookingDto bookingDto = new BookingDto();
+		bookingDto.setEventId(request.eventId());
+		bookingDto.setBookingForSelf(request.self());
+		bookingDto.setDependents(family);
+		bookingDto.setAmountPaid(BigDecimal.ZERO);
+		Booking booking = saveBooking(bookingDto, booker);
+		if (booking.getDependents() == null) {
+			booking.setDependents(new ArrayList<>());
+		}
+		return mapToBookingDto(booking);
+	}
+
 	@Transactional
 	public Booking saveBooking(BookingDto bookingDto) {
+		String email = SecurityContextHolder.getContext().getAuthentication().getName();
+		return saveBooking(bookingDto, userRepository.findByEmail(email)
+				.orElseThrow(() -> new RuntimeException("Current user not found with email: " + email)));
+	}
+
+	private Booking saveBooking(BookingDto bookingDto, User currentUser) {
 		if (bookingDto.getEventId() == null) {
 			throw new IllegalArgumentException("Event ID is required");
 		}
@@ -107,12 +153,6 @@ public class BookingService {
 							"Event not found with ID: " + bookingDto.getEventId()));
 
 			logger.debug("Event found: {}", event.getTitle());
-
-			String currentUserEmail = SecurityContextHolder.getContext().getAuthentication().getName();
-			User currentUser = userRepository.findByEmail(currentUserEmail)
-					.orElseThrow(() -> new RuntimeException("Current user not found with email: " + currentUserEmail));
-
-			logger.debug("Current user found: {}", currentUser.getEmail());
 
 			int newDependentsCount = (bookingDto.getDependents() != null) ? bookingDto.getDependents().size() : 0;
 

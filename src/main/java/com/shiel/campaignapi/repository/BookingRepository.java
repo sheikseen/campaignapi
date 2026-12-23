@@ -33,6 +33,11 @@ public interface BookingRepository extends JpaRepository<Booking, Long>, JpaSpec
 	@Query("select b from Booking b where b.bookingId = :bookingId")
 	Optional<Booking> findForUpdate(@Param("bookingId") Long bookingId);
 
+	/** Locks the booking of this family member, for the same reason. */
+	@Lock(LockModeType.PESSIMISTIC_WRITE)
+	@Query("select b from Booking b where b.bookingId = (select d.bookingId.bookingId from Dependent d where d.dependentId = :dependentId)")
+	Optional<Booking> findForUpdateByDependent(@Param("dependentId") Long dependentId);
+
 	List<Booking> findByEventId(Event eventId);
 
 	Optional<Booking> findByBookingId(Long bookingId);

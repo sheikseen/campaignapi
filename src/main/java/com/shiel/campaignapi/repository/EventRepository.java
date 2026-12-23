@@ -23,6 +23,8 @@ public interface EventRepository extends JpaRepository<Event, String>, JpaSpecif
 	@Query("update event e set e.seatsBooked = e.seatsBooked - 1 where e.eventId = :eventId and e.seatsBooked > 0")
 	int releaseSeat(@Param("eventId") Long eventId);
 
+	List<Event> findByStartDateGreaterThanEqualAndStartDateLessThan(Date from, Date until);
+
 	boolean existsByTitle(String title);
 
 	boolean existsById(String id);

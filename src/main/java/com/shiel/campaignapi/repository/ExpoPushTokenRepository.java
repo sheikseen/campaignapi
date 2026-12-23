@@ -1,5 +1,6 @@
 package com.shiel.campaignapi.repository;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -12,5 +13,6 @@ import com.shiel.campaignapi.entity.ExpoPushToken;
 public interface ExpoPushTokenRepository extends JpaRepository<ExpoPushToken, Long> {
     Optional<ExpoPushToken> findByPushToken(String pushToken);
     List<ExpoPushToken> findByUserId(String userId);
+    List<ExpoPushToken> findByUserIdIn(Collection<String> userIds);
 
 }

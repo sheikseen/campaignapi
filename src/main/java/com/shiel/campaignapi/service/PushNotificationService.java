@@ -2,6 +2,7 @@ package com.shiel.campaignapi.service;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
@@ -77,6 +78,16 @@ public class PushNotificationService {
 			sendNotification(title, message);
 		} else {
 			logger.info("Not sent, automatic messages are off: {}: {}", title, message);
+		}
+	}
+
+	/** The same, but only to the phones of these members. */
+	@Async
+	public void announceTo(Collection<String> userIds, String title, String message) {
+		if (autoPush) {
+			send(tokenRepository.findByUserIdIn(userIds), title, message).join();
+		} else {
+			logger.info("Not sent to {} members, automatic messages are off: {}: {}", userIds.size(), title, message);
 		}
 	}
 

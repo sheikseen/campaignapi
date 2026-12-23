@@ -12,6 +12,9 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.shiel.campaignapi.dto.DependentDto;
 import com.shiel.campaignapi.entity.Dependent;
+import com.shiel.campaignapi.entity.ActivityLog.Action;
+import com.shiel.campaignapi.entity.Booking;
+import com.shiel.campaignapi.service.ActivityLogService;
 import com.shiel.campaignapi.service.DependentsService;
 
 import jakarta.validation.Valid;
@@ -21,6 +24,9 @@ public class DependentsController {
 	
 	@Autowired
 	DependentsService dependentsService;
+
+	@Autowired
+	ActivityLogService activityLog;
 	
 	@PostMapping("/update/{dependentId}")
 	public ResponseEntity<?> updateDependent(@PathVariable("dependentId") Long dependentId,
@@ -38,6 +44,11 @@ public class DependentsController {
 		if (updatedDependent == null) {
 			return ResponseEntity.status(HttpStatus.NOT_FOUND).body("Dependent Not found");
 		} else {
+			Booking booking = updatedDependent.getBookingId();
+			if (booking != null) {
+				activityLog.record(Action.BOOKING_FAMILY_CHANGED, booking.getBookingId(), booking.getUserId().getFullName()
+						+ ", " + booking.getEventId().getTitle() + ", " + booking.getBookingNo() + ", " + updatedDependent.getName());
+			}
 			return ResponseEntity.ok().body(updatedDependent);
 		}
 

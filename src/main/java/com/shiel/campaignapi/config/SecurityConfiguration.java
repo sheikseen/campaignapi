@@ -56,7 +56,7 @@ public class SecurityConfiguration {
 				.requestMatchers("/events/add", "/events/update/*", "/booking/all", "/booking/event/{eventId}",
 						"/booking/event/*/attendance", "/booking/update/*", "/booking/restore/*", "/booking/*/check-in",
 						"/booking/*/undo-check-in", "/booking/*/payment", "/booking/download/{eventId}", "/booking/download-pdf",
-						"/admin/events/**", "/admin/bookings", "/admin/images")
+						"/admin/events/**", "/admin/bookings/**", "/admin/images")
 				.hasAnyRole("ADMIN", "MANAGER")
 				.requestMatchers("/events/delete/*", "/books/add", "/books/update/*", "/books/delete/*", "/meetings/add",
 						"/meetings/update/*", "/meetings/delete/*", "/users/all", "/zoom-meetings/add",

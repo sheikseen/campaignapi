@@ -8,7 +8,12 @@ import org.springframework.web.multipart.MultipartFile;
 import com.shiel.campaignapi.entity.ActivityLog;
 import com.shiel.campaignapi.entity.ActivityLog.Action;
 import com.shiel.campaignapi.entity.ZoomMeetings;
+import com.shiel.campaignapi.dto.BookingRequest;
+import com.shiel.campaignapi.dto.MemberDto;
+import com.shiel.campaignapi.dto.NewMemberRequest;
 import com.shiel.campaignapi.service.ActivityLogService;
+import com.shiel.campaignapi.service.AuthenticationService;
+import org.springframework.web.bind.annotation.RequestBody;
 import com.shiel.campaignapi.service.ImageService;
 import com.shiel.campaignapi.service.ZoomMeetingService;
 import java.time.LocalDate;
@@ -49,10 +54,12 @@ public class AdminController {
 	private final MeetingService meetingService;
 	private final ImageService imageService;
 	private final ActivityLogService activityLog;
+	private final AuthenticationService authenticationService;
 
 	public AdminController(AdminService adminService, BookingService bookingService,
 			ZoomMeetingService zoomMeetingService, MeetingService meetingService, ImageService imageService,
-			ActivityLogService activityLog) {
+			ActivityLogService activityLog, AuthenticationService authenticationService) {
+		this.authenticationService = authenticationService;
 		this.adminService = adminService;
 		this.bookingService = bookingService;
 		this.zoomMeetingService = zoomMeetingService;
@@ -80,6 +87,27 @@ public class AdminController {
 			@RequestParam(required = false) Long eventId, @RequestParam(required = false) Booking.BookingStatus status,
 			@PageableDefault(size = 20, sort = "bookingId", direction = Sort.Direction.DESC) Pageable pageable) {
 		return adminService.findBookings(q, eventId, status, pageable);
+	}
+
+	/** Adds a booking for a member who does not use the app. */
+	@PostMapping("/bookings")
+	public BookingDto addBooking(@RequestBody BookingRequest request) {
+		BookingDto booking = bookingService.addBookingFor(request);
+		activityLog.record(Action.BOOKING_ADDED, booking.getBookingId(), booking.getUser().getFullName() + ", "
+				+ booking.getEvent().getTitle() + ", " + booking.getBookingNo());
+		return booking;
+	}
+
+	@GetMapping("/bookings/members")
+	public List<MemberDto> findMembers(@RequestParam String q) {
+		return adminService.findMembers(q);
+	}
+
+	@PostMapping("/bookings/members")
+	public MemberDto addMember(@RequestBody NewMemberRequest request) {
+		User member = authenticationService.addMember(request);
+		activityLog.record(Action.USER_ADDED, member.getUserId(), member.getFullName());
+		return MemberDto.of(member);
 	}
 
 	@GetMapping("/events/{eventId}/attendance-report")
