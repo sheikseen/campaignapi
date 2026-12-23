@@ -45,6 +45,7 @@ import com.shiel.campaignapi.dto.BookingDto;
 import com.shiel.campaignapi.dto.BookingRequest;
 import com.shiel.campaignapi.dto.CheckInRequest;
 import com.shiel.campaignapi.dto.DependentDto;
+import com.shiel.campaignapi.dto.MemberDetailsRequest;
 import com.shiel.campaignapi.dto.EventDto;
 import com.shiel.campaignapi.dto.SignupUserDto;
 import com.shiel.campaignapi.entity.Attendee;
@@ -781,6 +782,47 @@ public class BookingService {
 			bookingDto.setFirstCamp(first.contains(booking.getBookingId()));
 			return bookingDto;
 		}).collect(Collectors.toList());
+	}
+
+	/**
+	 * Corrects the details of the person who booked. Managers use it at the camp, so it reaches only accounts of
+	 * ordinary members, and nothing that gives access to an account.
+	 */
+	@Transactional
+	public User updateMember(Long bookingId, MemberDetailsRequest details) {
+		User member = bookingRepository.findById(bookingId).map(Booking::getUserId).orElseThrow(
+				() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Booking not found with ID: " + bookingId));
+		boolean isStaffAccount = member.getRoles() != null
+				&& member.getRoles().stream().anyMatch(role -> !"ROLE_USER".equals(role.getRoleName()));
+		if (isStaffAccount && !CurrentUser.isAdmin() && !member.getUserId().equals(CurrentUser.id())) {
+			throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+					"Only an admin can change the details of another manager or admin.");
+		}
+		if (Stream.of(details.fullName(), details.phone(), details.gender(), details.place())
+				.anyMatch(text -> text == null || text.isBlank() || text.length() > 255)) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Fill in the name, phone, gender and place.");
+		}
+		if (details.age() == null || details.age() < 15 || details.age() > 100) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Age must be between 15 and 100.");
+		}
+		String phone = details.phone().trim();
+		// A number that is not changed may be from before this rule.
+		if (!phone.equals(member.getPhone())) {
+			if (!phone.matches("^\\+?[1-9]\\d{8,11}$")) {
+				throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Enter a phone number of 9 to 12 digits.");
+			}
+			if (userRepository.existsByPhone(phone)) {
+				throw new ResponseStatusException(HttpStatus.CONFLICT, "Another member already has this phone number.");
+			}
+			// Otherwise the person who really has the old number could not be added.
+			if (member.getPhone() != null
+					&& AuthenticationService.placeholderEmail(member.getPhone()).equals(member.getEmail())) {
+				member.setEmail(AuthenticationService.placeholderEmail(phone));
+			}
+		}
+		member.setFullName(details.fullName().trim()).setPhone(phone).setAge(details.age())
+				.setGender(details.gender().trim()).setPlace(details.place().trim());
+		return userRepository.save(member);
 	}
 
 	@Transactional

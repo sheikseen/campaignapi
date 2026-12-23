@@ -5,10 +5,12 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Collectors;
 
 import org.apache.hc.client5.http.classic.methods.HttpPost;
 import org.apache.hc.client5.http.config.RequestConfig;
@@ -41,6 +43,7 @@ public class PushNotificationService {
 	/** Expo allows 600 messages a second. Five groups of 100, each taking at least a second, stay below that. */
 	private static final int SENDERS = 5;
 	private static final int MAX_ATTEMPTS = 4;
+	private static final String CHANNEL = "default";
 
 	private final ExpoPushTokenRepository tokenRepository;
 	private final String expoUrl;
@@ -154,9 +157,13 @@ public class PushNotificationService {
 	private CompletableFuture<Progress> send(List<ExpoPushToken> saved, String title, String message, Progress counter) {
 		List<ExpoPushToken> tokens = expoTokens(saved);
 		List<CompletableFuture<Void>> groups = new ArrayList<>();
-		for (int i = 0; i < tokens.size(); i += BATCH_SIZE) {
-			List<ExpoPushToken> batch = tokens.subList(i, Math.min(i + BATCH_SIZE, tokens.size()));
-			groups.add(CompletableFuture.runAsync(() -> sendGroup(batch, title, message, counter), senders));
+		// Expo refuses a whole request when it holds tokens of more than one project.
+		for (List<ExpoPushToken> project : tokens.stream()
+				.collect(Collectors.groupingBy(token -> Objects.requireNonNullElse(token.getProjectId(), ""))).values()) {
+			for (int i = 0; i < project.size(); i += BATCH_SIZE) {
+				List<ExpoPushToken> batch = project.subList(i, Math.min(i + BATCH_SIZE, project.size()));
+				groups.add(CompletableFuture.runAsync(() -> sendGroup(batch, title, message, counter), senders));
+			}
 		}
 		return CompletableFuture.allOf(groups.toArray(CompletableFuture[]::new)).thenApply(done -> {
 			logger.info("Push message accepted for {} of {} phones", counter.sent, counter.total);
@@ -193,9 +200,11 @@ public class PushNotificationService {
 
 	private int sendBatch(List<ExpoPushToken> batch, String title, String message)
 			throws IOException {
-		// Android delays messages to a sleeping phone unless the priority is high.
-		List<Map<String, String>> messages = batch.stream().map(
-				token -> Map.of("to", token.getPushToken(), "title", title, "body", message, "priority", "high")).toList();
+		// Android delays messages to a sleeping phone unless the priority is high, and only shows them on top of other
+		// apps in a channel of high importance. Every version of the app makes "default" with the highest one before it
+		// saves its token. Without a channel, Android uses its own, which stays silent in the list.
+		List<Map<String, String>> messages = batch.stream().map(token -> Map.of("to", token.getPushToken(), "title",
+				title, "body", message, "priority", "high", "channelId", CHANNEL)).toList();
 		HttpPost request = new HttpPost(expoUrl);
 		request.setHeader("Accept", "application/json");
 		if (!accessToken.isBlank()) {

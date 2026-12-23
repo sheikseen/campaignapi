@@ -96,12 +96,16 @@ public class AuthenticationService {
 		account.setPlace(member.place());
 		// The column is required and unique. Mail to .local addresses goes nowhere.
 		account.setEmail(hasEmail || member.phone() == null ? member.email()
-				: member.phone().replaceAll("\\D", "") + "@no-email.local");
+				: placeholderEmail(member.phone()));
 		account.setPassword(UUID.randomUUID().toString());
 		account.setCountryId(countryRepository.findByCountryCode("+91")
 				.orElseThrow(() -> new IllegalStateException("India is missing in the country table")).getCountryId());
 		checkSignup(account);
 		return signup(account);
+	}
+
+	static String placeholderEmail(String phone) {
+		return phone.replaceAll("\\D", "") + "@no-email.local";
 	}
 
 	public User signup(SignupUserDto signupUserDto) {

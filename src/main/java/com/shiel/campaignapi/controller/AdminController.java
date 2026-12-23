@@ -9,6 +9,7 @@ import com.shiel.campaignapi.entity.ActivityLog;
 import com.shiel.campaignapi.entity.ActivityLog.Action;
 import com.shiel.campaignapi.entity.ZoomMeetings;
 import com.shiel.campaignapi.dto.BookingRequest;
+import com.shiel.campaignapi.dto.MemberDetailsRequest;
 import com.shiel.campaignapi.dto.MemberDto;
 import com.shiel.campaignapi.dto.NewMemberRequest;
 import com.shiel.campaignapi.service.ActivityLogService;
@@ -141,6 +142,14 @@ public class AdminController {
 	public MemberDto addMember(@RequestBody NewMemberRequest request) {
 		User member = authenticationService.addMember(request);
 		activityLog.record(Action.USER_ADDED, member.getUserId(), member.getFullName());
+		return MemberDto.of(member);
+	}
+
+	/** Corrects the details of the person who booked. */
+	@PostMapping("/bookings/{bookingId}/member")
+	public MemberDto updateMember(@PathVariable Long bookingId, @RequestBody MemberDetailsRequest request) {
+		User member = bookingService.updateMember(bookingId, request);
+		activityLog.record(Action.USER_UPDATED, member.getUserId(), member.getFullName());
 		return MemberDto.of(member);
 	}
 

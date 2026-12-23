@@ -40,7 +40,7 @@ public class PushNotificationController {
 	            return ResponseEntity.badRequest().body("User ID and Expo Push Token are required");
 	        }
 
-	        expoPushTokenService.saveToken(userId, token);
+	        expoPushTokenService.saveToken(userId, token, request.get("projectId"), request.get("oldPushToken"));
 	        return ResponseEntity.ok("Expo Push Token saved successfully!");
 	    }
 	    

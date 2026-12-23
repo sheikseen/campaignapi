@@ -20,6 +20,10 @@ public class ExpoPushToken  implements Serializable{
 	@Column(name="userid",nullable = false)
 	private String userId;
 
+	/** The Expo project of the app that saved this token. Null for apps from before the project was sent. */
+	@Column(name = "projectid")
+	private String projectId;
+
 	public Long getId() {
 		return id;
 	}
@@ -45,6 +49,14 @@ public class ExpoPushToken  implements Serializable{
 
 	public void setUserId(String userId) {
 		this.userId = userId;
+	}
+
+	public String getProjectId() {
+		return projectId;
+	}
+
+	public void setProjectId(String projectId) {
+		this.projectId = projectId;
 	}
 	
 	

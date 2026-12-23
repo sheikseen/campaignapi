@@ -25,11 +25,13 @@ import com.shiel.campaignapi.dto.BookingDto;
 import com.shiel.campaignapi.dto.BookingRequest;
 import com.shiel.campaignapi.dto.CheckInRequest;
 import com.shiel.campaignapi.dto.DependentDto;
+import com.shiel.campaignapi.dto.MemberDetailsRequest;
 import com.shiel.campaignapi.entity.Attendee.ReceivedVia;
 import com.shiel.campaignapi.entity.Booking;
 import com.shiel.campaignapi.entity.Booking.BookingStatus;
 import com.shiel.campaignapi.entity.Dependent;
 import com.shiel.campaignapi.entity.Event;
+import com.shiel.campaignapi.entity.Role;
 import com.shiel.campaignapi.entity.User;
 import com.shiel.campaignapi.exception.UserIllegalArgumentException;
 import com.shiel.campaignapi.repository.BookingRepository;
@@ -433,5 +435,51 @@ class BookingServiceTest {
 		more.setEventId(1L);
 		more.setDependents(List.of(child(8)));
 		assertTrue(service.saveBooking(more).isNeedsRoom());
+	}
+
+	private static MemberDetailsRequest details(String phone, Integer age) {
+		return new MemberDetailsRequest(" New Name ", phone, age, "Female", "Kochi");
+	}
+
+	@Test
+	void managersCorrectAMemberButNothingThatGivesAccess() {
+		booker.setPhone("9000000001").setPassword("secret");
+		booker.setRoles(List.of(new Role(1L, "ROLE_USER", null, null, null)));
+		User manager = new User();
+		manager.setUserId(30);
+		signIn(manager, "ROLE_MANAGER");
+		when(service.userRepository.save(any())).thenAnswer(call -> call.getArgument(0));
+
+		User saved = service.updateMember(5L, details("9000000002", 41));
+		assertEquals("New Name", saved.getFullName());
+		assertEquals("9000000002", saved.getPhone());
+		assertEquals(41, saved.getAge());
+		assertEquals("booker@example.com", saved.getEmail());
+		assertEquals("secret", saved.getPassword());
+
+		// Someone without an email has one made from the phone number.
+		booker.setEmail("9000000002@no-email.local");
+		assertEquals("9000000003@no-email.local", service.updateMember(5L, details("9000000003", 41)).getEmail());
+
+		when(service.userRepository.existsByPhone("9000000009")).thenReturn(true);
+		assertStatus(HttpStatus.CONFLICT, () -> service.updateMember(5L, details("9000000009", 41)));
+		assertStatus(HttpStatus.BAD_REQUEST, () -> service.updateMember(5L, details("0123", 41)));
+		assertStatus(HttpStatus.BAD_REQUEST, () -> service.updateMember(5L, details("9000000003", 14)));
+		assertStatus(HttpStatus.BAD_REQUEST, () -> service.updateMember(5L, details(" ", 41)));
+		assertStatus(HttpStatus.NOT_FOUND, () -> service.updateMember(6L, details("9000000003", 41)));
+	}
+
+	@Test
+	void managersCannotChangeStaffAccounts() {
+		booker.setPhone("9000000001");
+		booker.setRoles(List.of(new Role(2L, "ROLE_ADMIN", null, null, null)));
+		User manager = new User();
+		manager.setUserId(30);
+		when(service.userRepository.save(any())).thenAnswer(call -> call.getArgument(0));
+
+		signIn(manager, "ROLE_MANAGER");
+		assertStatus(HttpStatus.FORBIDDEN, () -> service.updateMember(5L, details("9000000001", 41)));
+		signIn(manager, "ROLE_ADMIN");
+		assertEquals("New Name", service.updateMember(5L, details("9000000001", 41)).getFullName());
 	}
 }

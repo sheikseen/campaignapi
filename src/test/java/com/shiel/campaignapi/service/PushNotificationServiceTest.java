@@ -37,6 +37,7 @@ class PushNotificationServiceTest {
 	private final List<String> authorization = Collections.synchronizedList(new ArrayList<>());
 	private final AtomicInteger atOnce = new AtomicInteger();
 	private final AtomicInteger mostAtOnce = new AtomicInteger();
+	private final List<String> channels = Collections.synchronizedList(new ArrayList<>());
 	private int failures;
 	private long answerMillis;
 	private HttpServer expo;
@@ -48,7 +49,14 @@ class PushNotificationServiceTest {
 		expo.createContext("/", exchange -> {
 			JsonNode messages = new ObjectMapper().readTree(exchange.getRequestBody());
 			batches.add(messages.size());
+			channels.addAll(messages.findValuesAsText("channelId"));
 			authorization.add(exchange.getRequestHeaders().getFirst("Authorization"));
+			// Like Expo, refuse a request with phones of two projects.
+			if (messages.findValuesAsText("to").stream().map(to -> to.contains("new")).distinct().count() > 1) {
+				exchange.sendResponseHeaders(400, -1);
+				exchange.close();
+				return;
+			}
 			List<String> tickets = new ArrayList<>();
 			for (JsonNode message : messages) {
 				tickets.add(message.path("to").asText().contains("gone")
@@ -87,6 +95,22 @@ class PushNotificationServiceTest {
 		assertEquals(new SendResult(250, 0), service.sendNotification("Title", "Message"));
 		assertEquals(List.of(50, 100, 100), batches.stream().sorted().toList());
 		assertEquals("Bearer secret", authorization.get(0));
+		// Without it, Android does not show the message on top of other apps.
+		assertEquals(Collections.nCopies(250, "default"), channels);
+	}
+
+	@Test
+	void phonesOfTheOldAndTheNewAppAreSentSeparately() {
+		List<ExpoPushToken> saved = phones(150);
+		for (int i = 0; i < 120; i++) {
+			ExpoPushToken phone = token("ExponentPushToken[new" + i + "]", "1");
+			phone.setProjectId("new-project");
+			saved.add(i * 2, phone);
+		}
+		when(tokens.findAll()).thenReturn(saved);
+
+		assertEquals(new SendResult(270, 0), service.sendNotification("Title", "Message"));
+		assertEquals(List.of(20, 50, 100, 100), batches.stream().sorted().toList());
 	}
 
 	@Test
@@ -155,14 +179,38 @@ class PushNotificationServiceTest {
 		ExpoPushToken phone = token("ExponentPushToken[a]", "guest");
 		phone.setId(1L);
 		when(tokens.findByPushToken(any())).thenReturn(Optional.of(phone));
-		ExpoPushTokenService tokenService = new ExpoPushTokenService();
-		ReflectionTestUtils.setField(tokenService, "tokenRepository", tokens);
+		ExpoPushTokenService tokenService = tokenService();
 
-		tokenService.saveToken("7", phone.getPushToken());
+		tokenService.saveToken("7", phone.getPushToken(), null, null);
 		assertEquals("7", phone.getUserId());
-		tokenService.saveToken("guest", phone.getPushToken());
+		tokenService.saveToken("guest", phone.getPushToken(), null, null);
 		assertEquals("7", phone.getUserId());
 		verify(tokens, times(1)).save(phone);
+
+		tokenService.saveToken("guest", phone.getPushToken(), "new-project", phone.getPushToken());
+		tokenService.saveToken("7", phone.getPushToken(), null, null);
+		assertEquals("7", phone.getUserId());
+		assertEquals("new-project", phone.getProjectId());
+		verify(tokens, times(2)).save(phone);
+		verify(tokens, never()).delete(any());
+	}
+
+	@Test
+	void anUpdatedPhoneReplacesItsOldTokenAndKeepsItsMember() {
+		ExpoPushToken old = token("ExponentPushToken[a]", "7");
+		when(tokens.findByPushToken("ExponentPushToken[a]")).thenReturn(Optional.of(old));
+
+		tokenService().saveToken("guest", "ExponentPushToken[new]", "new-project", "ExponentPushToken[a]");
+
+		verify(tokens).save(argThat(phone -> phone.getPushToken().equals("ExponentPushToken[new]")
+				&& phone.getUserId().equals("7") && phone.getProjectId().equals("new-project")));
+		verify(tokens).delete(old);
+	}
+
+	private ExpoPushTokenService tokenService() {
+		ExpoPushTokenService tokenService = new ExpoPushTokenService();
+		ReflectionTestUtils.setField(tokenService, "tokenRepository", tokens);
+		return tokenService;
 	}
 
 	private static void sleep(long millis) {
