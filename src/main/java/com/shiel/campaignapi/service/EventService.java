@@ -142,6 +142,7 @@ public class EventService {
 		eventDto.setStatus(event.getStatus());
 		eventDto.setMap(event.getMap());
 		eventDto.setImage(event.getImage());
+		eventDto.setReminder(event.isReminder());
 		return eventDto;
 
 	}

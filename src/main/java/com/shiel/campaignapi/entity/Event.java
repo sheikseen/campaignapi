@@ -59,6 +59,18 @@ public class Event implements Serializable {
 	@Column(name = "image")
 	private String image;
 
+	/** Whether every phone is reminded, instead of only the people who booked. Null on older events counts as off. */
+	@Column(name = "reminder")
+	private Boolean reminder;
+
+	public boolean isReminder() {
+		return Boolean.TRUE.equals(reminder);
+	}
+
+	public void setReminder(boolean reminder) {
+		this.reminder = reminder;
+	}
+
 	@CreationTimestamp
 	@Column(updatable = false, name = "createdat")
 	private Date createdAt;

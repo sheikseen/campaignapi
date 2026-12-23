@@ -13,6 +13,7 @@ import com.shiel.campaignapi.dto.MemberDto;
 import com.shiel.campaignapi.dto.NewMemberRequest;
 import com.shiel.campaignapi.service.ActivityLogService;
 import com.shiel.campaignapi.service.AuthenticationService;
+import com.shiel.campaignapi.service.EventReminderService;
 import org.springframework.web.bind.annotation.RequestBody;
 import com.shiel.campaignapi.service.ImageService;
 import com.shiel.campaignapi.service.ZoomMeetingService;
@@ -55,10 +56,13 @@ public class AdminController {
 	private final ImageService imageService;
 	private final ActivityLogService activityLog;
 	private final AuthenticationService authenticationService;
+	private final EventReminderService eventReminderService;
 
 	public AdminController(AdminService adminService, BookingService bookingService,
 			ZoomMeetingService zoomMeetingService, MeetingService meetingService, ImageService imageService,
-			ActivityLogService activityLog, AuthenticationService authenticationService) {
+			ActivityLogService activityLog, AuthenticationService authenticationService,
+			EventReminderService eventReminderService) {
+		this.eventReminderService = eventReminderService;
 		this.authenticationService = authenticationService;
 		this.adminService = adminService;
 		this.bookingService = bookingService;
@@ -108,6 +112,14 @@ public class AdminController {
 		User member = authenticationService.addMember(request);
 		activityLog.record(Action.USER_ADDED, member.getUserId(), member.getFullName());
 		return MemberDto.of(member);
+	}
+
+	/** On: every phone is reminded the evening before. Off: only the people who booked. */
+	@PostMapping("/events/{eventId}/reminder")
+	public Event setEventReminder(@PathVariable Long eventId, @RequestParam boolean reminder) {
+		Event event = eventReminderService.setReminder(eventId, reminder);
+		activityLog.record(Action.EVENT_UPDATED, eventId, event.getTitle());
+		return event;
 	}
 
 	@GetMapping("/events/{eventId}/attendance-report")

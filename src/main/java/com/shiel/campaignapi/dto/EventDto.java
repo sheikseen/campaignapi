@@ -16,6 +16,17 @@ public class EventDto implements Serializable {
 	private String place;
 	private String map;
 	private String image;
+	/** Only read. It is changed with /admin/events/{id}/reminder. */
+	private boolean reminder;
+
+	public boolean isReminder() {
+		return reminder;
+	}
+
+	public void setReminder(boolean reminder) {
+		this.reminder = reminder;
+	}
+
 	private int seats;
 
 	@Digits(integer = 10, fraction = 2, message = "Amount has exceeded the allowed precision")

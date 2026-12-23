@@ -8,8 +8,10 @@ import java.util.Locale;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+import org.springframework.http.HttpStatus;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
 
 import com.shiel.campaignapi.config.IndiaTime;
 import com.shiel.campaignapi.entity.Booking.BookingStatus;
@@ -18,7 +20,7 @@ import com.shiel.campaignapi.entity.Event.EventStatus;
 import com.shiel.campaignapi.repository.BookingRepository;
 import com.shiel.campaignapi.repository.EventRepository;
 
-/** Reminds the people who booked, the evening before their event starts. */
+/** The evening before an event, reminds the people who booked, or everyone when that is switched on for the event. */
 @Service
 public class EventReminderService {
 	private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("h:mm a", Locale.ENGLISH)
@@ -46,15 +48,32 @@ public class EventReminderService {
 			if (event.getStatus() == EventStatus.CANCELLED || event.getStatus() == EventStatus.COMPLETED) {
 				continue;
 			}
+			String title = event.getTitle().trim() + " starts tomorrow";
+			String message = TIME.format(event.getStartDate().toInstant()) + ", " + event.getPlace().trim();
+			if (event.isReminder()) {
+				pushNotificationService.announce(title, message);
+				continue;
+			}
 			// DEPENDENT: only the family is coming, and their phone is the one of the person who booked.
 			Set<String> userIds = bookingRepository
 					.findByEventIdAndBookingStatusIn(event, List.of(BookingStatus.CONFIRMED, BookingStatus.DEPENDENT))
 					.stream().map(booking -> booking.getUserId().getUserId().toString()).collect(Collectors.toSet());
 			if (!userIds.isEmpty()) {
-				pushNotificationService.announceTo(userIds, event.getTitle().trim() + " starts tomorrow",
-						TIME.format(event.getStartDate().toInstant()) + ", " + event.getPlace().trim());
+				pushNotificationService.announceTo(userIds, title, message);
 			}
 		}
+	}
+
+	public Event setReminder(Long eventId, boolean reminder) {
+		Event event = eventRepository.findById(eventId.toString()).orElseThrow(
+				() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Event not found with ID: " + eventId));
+		if (reminder && (event.getStartDate() == null || !IndiaTime.now().isBefore(event.getStartDate().toInstant()
+				.atZone(IndiaTime.INDIA).toLocalDate().minusDays(1).atTime(18, 0)))) {
+			throw new ResponseStatusException(HttpStatus.CONFLICT,
+					"The time of this reminder, 6 PM the day before, has passed. Use Send notification instead.");
+		}
+		event.setReminder(reminder);
+		return eventRepository.save(event);
 	}
 
 	private static Date startOf(LocalDate date) {
