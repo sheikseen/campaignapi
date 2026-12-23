@@ -44,6 +44,8 @@ public interface BookingRepository extends JpaRepository<Booking, Long>, JpaSpec
 
 	List<Booking> findByUserId(User userId);
 
+	List<Booking> findByUserIdIn(List<User> users);
+
 	Optional<Booking> findByUserIdAndEventId(User userId, Event eventId);
 
 	List<Booking> findByEventIdAndBookingStatusIn(Event  eventId, List<Booking.BookingStatus> statuses);

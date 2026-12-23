@@ -6,17 +6,22 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.regex.Pattern;
+import java.util.stream.IntStream;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.shiel.campaignapi.config.IndiaTime;
+import com.shiel.campaignapi.dto.MeetingAttendanceRequest;
 import com.shiel.campaignapi.dto.MeetingDto;
 import com.shiel.campaignapi.entity.Meeting;
+import com.shiel.campaignapi.entity.MeetingAttendance;
+import com.shiel.campaignapi.repository.MeetingAttendanceRepository;
 import com.shiel.campaignapi.repository.MeetingRepository;
 
 import jakarta.validation.Valid;
@@ -30,8 +35,12 @@ public class MeetingService {
 	private static final Pattern WEEK_OF_MONTH = Pattern.compile("\\b([1-5])\\s*(?:st|nd|rd|th)\\b");
 	private static final Pattern EVERY_DAY = Pattern.compile("\\b(daily|every\\s*day)\\b");
 	private final PushNotificationService pushNotificationService;
+	private final MeetingAttendanceRepository attendanceRepository;
+	private static final int MOST_PEOPLE = 100_000;
 
-	public MeetingService(MeetingRepository meetingRepository, PushNotificationService pushNotificationService) {
+	public MeetingService(MeetingRepository meetingRepository, PushNotificationService pushNotificationService,
+			MeetingAttendanceRepository attendanceRepository) {
+		this.attendanceRepository = attendanceRepository;
 		this.meetingRepository = meetingRepository;
 		this.pushNotificationService = pushNotificationService;
 	}
@@ -62,6 +71,40 @@ public class MeetingService {
 		}
 		meeting.setReminder(reminder);
 		return meetingRepository.save(meeting);
+	}
+
+	public List<MeetingAttendance> findAttendance() {
+		return attendanceRepository.findAllByOrderByDate();
+	}
+
+	/** A second count for the same date replaces the first. */
+	public MeetingAttendance saveAttendance(Long meetingId, MeetingAttendanceRequest request) {
+		if (!meetingRepository.existsById(meetingId.toString())) {
+			throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Meeting not found with ID: " + meetingId);
+		}
+		if (request.date() == null || request.date().isAfter(LocalDate.now(IndiaTime.INDIA))) {
+			throw new IllegalArgumentException("Choose a date that is not in the future");
+		}
+		if (IntStream.of(request.men(), request.women(), request.children(), request.newPeople())
+				.anyMatch(count -> count < 0 || count > MOST_PEOPLE)) {
+			throw new IllegalArgumentException("Every count must be from 0 to " + MOST_PEOPLE);
+		}
+		int total = request.men() + request.women() + request.children();
+		if (total == 0 || request.newPeople() > total) {
+			throw new IllegalArgumentException(
+					total == 0 ? "Enter how many people came" : "There cannot be more new people than people in total");
+		}
+		MeetingAttendance attendance = attendanceRepository.findByMeetingIdAndDate(meetingId, request.date())
+				.orElseGet(() -> new MeetingAttendance(meetingId, request.date()));
+		attendance.setCounts(request.men(), request.women(), request.children(), request.newPeople());
+		return attendanceRepository.save(attendance);
+	}
+
+	public MeetingAttendance deleteAttendance(Long attendanceId) {
+		MeetingAttendance attendance = attendanceRepository.findById(attendanceId).orElseThrow(
+				() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "This attendance is already deleted."));
+		attendanceRepository.delete(attendance);
+		return attendance;
 	}
 
 	/** Reads free text such as "Every 1st Saturday". The dashboard has the same rules in schedule.ts. */
@@ -140,12 +183,15 @@ public class MeetingService {
 
 	}
 
+	/** The attendance of the meeting goes too, because nothing could show it any more. */
+	@Transactional
 	public MeetingDto deleteMeetingById(@Valid Long meetingId) {
 		logger.info("Deleting meeting by ID: {}", meetingId);
 		try {
 			Optional<Meeting> optionalMeeting = meetingRepository.findById(meetingId.toString());
 			if (optionalMeeting.isPresent()) {
 				Meeting meeting = optionalMeeting.get();
+				attendanceRepository.deleteByMeetingId(meetingId);
 				meetingRepository.delete(meeting);
 
 				return mapToMeetingtDto(meeting);

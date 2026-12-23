@@ -1,6 +1,7 @@
 package com.shiel.campaignapi.service;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
 import java.time.LocalDate;
@@ -10,13 +11,17 @@ import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.springframework.web.server.ResponseStatusException;
 
+import com.shiel.campaignapi.dto.MeetingAttendanceRequest;
 import com.shiel.campaignapi.entity.Meeting;
+import com.shiel.campaignapi.entity.MeetingAttendance;
+import com.shiel.campaignapi.repository.MeetingAttendanceRepository;
 import com.shiel.campaignapi.repository.MeetingRepository;
 
 class MeetingServiceTest {
 	private final MeetingRepository meetings = mock(MeetingRepository.class);
 	private final PushNotificationService push = mock(PushNotificationService.class);
-	private final MeetingService service = new MeetingService(meetings, push);
+	private final MeetingAttendanceRepository attendance = mock(MeetingAttendanceRepository.class);
+	private final MeetingService service = new MeetingService(meetings, push, attendance);
 
 	/** The same cases as in the dashboard's utils.test.ts. */
 	@Test
@@ -52,6 +57,34 @@ class MeetingServiceTest {
 		monthly.setDay("Every 5th Saturday");
 		service.setReminder(1L, true);
 		assertTrue(monthly.isReminder());
+	}
+
+	@Test
+	void aSecondCountForADateReplacesTheFirst() {
+		LocalDate date = LocalDate.of(2026, 12, 5);
+		MeetingAttendance saved = new MeetingAttendance(1L, date);
+		saved.setCounts(1, 1, 1, 0);
+		when(meetings.existsById("1")).thenReturn(true);
+		when(attendance.findByMeetingIdAndDate(1L, date)).thenReturn(Optional.of(saved));
+		when(attendance.save(any())).thenAnswer(call -> call.getArgument(0));
+
+		assertSame(saved, service.saveAttendance(1L, new MeetingAttendanceRequest(date, 45, 60, 20, 5)));
+		assertEquals(60, saved.getWomen());
+	}
+
+	@Test
+	void refusesCountsThatCannotBeRight() {
+		LocalDate date = LocalDate.of(2026, 12, 5);
+		when(meetings.existsById("1")).thenReturn(true);
+		for (MeetingAttendanceRequest wrong : List.of(new MeetingAttendanceRequest(null, 1, 0, 0, 0),
+				new MeetingAttendanceRequest(LocalDate.now().plusDays(2), 1, 0, 0, 0),
+				new MeetingAttendanceRequest(date, -1, 5, 0, 0), new MeetingAttendanceRequest(date, 0, 0, 0, 0),
+				new MeetingAttendanceRequest(date, 1, 1, 0, 3))) {
+			assertThrows(IllegalArgumentException.class, () -> service.saveAttendance(1L, wrong));
+		}
+		assertThrows(ResponseStatusException.class,
+				() -> service.saveAttendance(2L, new MeetingAttendanceRequest(date, 1, 0, 0, 0)));
+		verify(attendance, never()).save(any());
 	}
 
 	private static Meeting meeting(String title, String day, boolean reminder) {

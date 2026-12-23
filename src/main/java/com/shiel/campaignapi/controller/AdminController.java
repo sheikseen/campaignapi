@@ -14,6 +14,15 @@ import com.shiel.campaignapi.dto.NewMemberRequest;
 import com.shiel.campaignapi.service.ActivityLogService;
 import com.shiel.campaignapi.service.AuthenticationService;
 import com.shiel.campaignapi.service.EventReminderService;
+import com.shiel.campaignapi.dto.FollowUpDto;
+import com.shiel.campaignapi.dto.FollowUpRequest;
+import com.shiel.campaignapi.dto.MeetingAttendanceRequest;
+import com.shiel.campaignapi.dto.MeetingDto;
+import com.shiel.campaignapi.entity.FollowUp;
+import com.shiel.campaignapi.entity.MeetingAttendance;
+import com.shiel.campaignapi.service.FollowUpService;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import com.shiel.campaignapi.service.ImageService;
 import com.shiel.campaignapi.service.ZoomMeetingService;
@@ -57,11 +66,13 @@ public class AdminController {
 	private final ActivityLogService activityLog;
 	private final AuthenticationService authenticationService;
 	private final EventReminderService eventReminderService;
+	private final FollowUpService followUpService;
 
 	public AdminController(AdminService adminService, BookingService bookingService,
 			ZoomMeetingService zoomMeetingService, MeetingService meetingService, ImageService imageService,
 			ActivityLogService activityLog, AuthenticationService authenticationService,
-			EventReminderService eventReminderService) {
+			EventReminderService eventReminderService, FollowUpService followUpService) {
+		this.followUpService = followUpService;
 		this.eventReminderService = eventReminderService;
 		this.authenticationService = authenticationService;
 		this.adminService = adminService;
@@ -160,6 +171,50 @@ public class AdminController {
 		Meeting meeting = meetingService.setReminder(meetingId, reminder);
 		activityLog.record(Action.MEETING_UPDATED, meetingId, meeting.getTitle());
 		return meeting;
+	}
+
+	/** Of all meetings, oldest first. */
+	@GetMapping("/meetings/attendance")
+	public List<MeetingAttendance> getMeetingAttendance() {
+		return meetingService.findAttendance();
+	}
+
+	@PostMapping("/meetings/{meetingId}/attendance")
+	public MeetingAttendance saveMeetingAttendance(@PathVariable Long meetingId,
+			@RequestBody MeetingAttendanceRequest request) {
+		MeetingAttendance attendance = meetingService.saveAttendance(meetingId, request);
+		activityLog.record(Action.MEETING_ATTENDANCE_SAVED, meetingId, describe(attendance));
+		return attendance;
+	}
+
+	@DeleteMapping("/meetings/attendance/{attendanceId}")
+	public MeetingAttendance deleteMeetingAttendance(@PathVariable Long attendanceId) {
+		MeetingAttendance attendance = meetingService.deleteAttendance(attendanceId);
+		activityLog.record(Action.MEETING_ATTENDANCE_DELETED, attendance.getMeetingId(), describe(attendance));
+		return attendance;
+	}
+
+	private String describe(MeetingAttendance attendance) {
+		MeetingDto meeting = meetingService.findMeetingById(attendance.getMeetingId().toString());
+		return (meeting == null ? "" : meeting.getTitle().trim() + ", ") + attendance.getDate() + ", "
+				+ (attendance.getMen() + attendance.getWomen() + attendance.getChildren()) + " people";
+	}
+
+	/** Members who have not booked for some months. */
+	@GetMapping("/follow-ups")
+	public PageResponse<FollowUpDto> getFollowUps(@RequestParam(defaultValue = "6") int months,
+			@RequestParam(required = false) String q, @RequestParam(required = false) FollowUp.Status status,
+			@PageableDefault(size = 20) Pageable pageable) {
+		return followUpService.findMissing(months, q, status, pageable);
+	}
+
+	/** The note is left out of the log, because it can be personal. */
+	@PostMapping("/follow-ups/{userId}")
+	public Map<String, String> saveFollowUp(@PathVariable Integer userId, @RequestBody FollowUpRequest request,
+			@AuthenticationPrincipal User staff) {
+		User member = followUpService.save(userId, request, staff.getFullName());
+		activityLog.record(Action.USER_FOLLOWED_UP, userId, member.getFullName());
+		return Map.of("status", request.status().name());
 	}
 
 	@PostMapping("/images")
