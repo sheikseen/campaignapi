@@ -106,9 +106,23 @@ public class ZoomMeetingService {
 
 	/** Also stops or restarts the reminder, so nobody is called to a meeting that is switched off. */
 	public ZoomMeetings setActive(Integer meetingId, boolean active) {
-		ZoomMeetings meeting = zoomMeetingRepository.findById(meetingId.toString()).orElseThrow(
-				() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Zoom meeting not found with ID: " + meetingId));
+		ZoomMeetings meeting = getMeeting(meetingId);
 		meeting.setActive(active);
+		return saveAndRefresh(meeting);
+	}
+
+	public ZoomMeetings setReminder(Integer meetingId, boolean reminder) {
+		ZoomMeetings meeting = getMeeting(meetingId);
+		meeting.setReminder(reminder);
+		return saveAndRefresh(meeting);
+	}
+
+	private ZoomMeetings getMeeting(Integer meetingId) {
+		return zoomMeetingRepository.findById(meetingId.toString()).orElseThrow(
+				() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Zoom meeting not found with ID: " + meetingId));
+	}
+
+	private ZoomMeetings saveAndRefresh(ZoomMeetings meeting) {
 		ZoomMeetings saved = zoomMeetingRepository.save(meeting);
 		meetingSchedulerService.refreshReminder(saved);
 		return saved;
@@ -133,9 +147,7 @@ public class ZoomMeetingService {
 				zoomMeeting.setTime(zoomMeetingDto.getTime());
 				zoomMeeting.setTimeZone(zoomMeetingDto.getTimeZone());
 				zoomMeeting.setDistrict(zoomMeetingDto.getDistrict());
-				ZoomMeetings saved = zoomMeetingRepository.save(zoomMeeting);
-				meetingSchedulerService.refreshReminder(saved);
-				return saved;
+				return saveAndRefresh(zoomMeeting);
 			} else {
 				return null;
 			}

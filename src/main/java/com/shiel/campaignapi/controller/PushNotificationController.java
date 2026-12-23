@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.shiel.campaignapi.service.ExpoPushTokenService;
 import com.shiel.campaignapi.service.PushNotificationService;
+import com.shiel.campaignapi.service.PushNotificationService.PushProgress;
 import com.shiel.campaignapi.service.PushNotificationService.SendResult;
 
 @RestController
@@ -52,7 +53,14 @@ public class PushNotificationController {
 	            return ResponseEntity.badRequest().body("Title and Message are required");
 	        }
 
-	        return describe(pushNotificationService.sendNotification(title, message));
+	        int phones = pushNotificationService.broadcast(title, message);
+	        return phones == 0 ? describe(new SendResult(0, 0)) : ResponseEntity.ok("Sending to " + phones + " phones.");
+	    }
+
+	    /** How far the last message to everyone is. */
+	    @GetMapping("/progress")
+	    public PushProgress getProgress() {
+	        return pushNotificationService.getProgress();
 	    }
 	    
 	    @PostMapping("/send-to-user")

@@ -2,8 +2,10 @@ package com.shiel.campaignapi.controller;
 
 import com.shiel.campaignapi.entity.ActivityLog.Action;
 import com.shiel.campaignapi.service.ActivityLogService;
+import java.time.format.DateTimeFormatter;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.stream.Collectors;
 
 import org.springframework.beans.factory.annotation.Autowired;
@@ -17,10 +19,12 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.shiel.campaignapi.config.IndiaTime;
 import com.shiel.campaignapi.dto.EventDto;
 import com.shiel.campaignapi.entity.Event;
 import com.shiel.campaignapi.entity.Event.EventStatus;
 import com.shiel.campaignapi.service.EventService;
+import com.shiel.campaignapi.service.PushNotificationService;
 
 import jakarta.validation.Valid;
 
@@ -33,6 +37,12 @@ public class EventController {
 
 	@Autowired
 	ActivityLogService activityLog;
+
+	@Autowired
+	PushNotificationService pushNotificationService;
+
+	private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH)
+			.withZone(IndiaTime.INDIA);
 
 	@PostMapping("/add")
 	public ResponseEntity<?> addEvent(@RequestBody EventDto eventDto) {
@@ -52,6 +62,10 @@ public class EventController {
 		}
 		String eventid = eventService.saveEvent(eventDto);
 		activityLog.record(Action.EVENT_ADDED, Long.valueOf(eventid), eventDto.getTitle());
+		String from = DAY.format(eventDto.getStartDate().toInstant());
+		String to = DAY.format(eventDto.getEndDate().toInstant());
+		pushNotificationService.announce("New event: " + eventDto.getTitle(),
+				eventDto.getPlace() + ", " + (from.equals(to) ? from : from + " to " + to));
 		String message = String.format("Event %s registered successfully!", eventid);
 		return ResponseEntity.ok(message);
 	}

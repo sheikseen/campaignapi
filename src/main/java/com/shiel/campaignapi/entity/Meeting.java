@@ -45,6 +45,10 @@ public class Meeting implements Serializable {
 	@Column(name = "image")
 	private String image;
 
+	/** Whether the app reminds every phone. Null on meetings from before this column, which count as off. */
+	@Column(name = "reminder")
+	private Boolean reminder;
+
 	@CreationTimestamp
 	@Column(updatable = false, name = "createdat")
 	private Date createdAt;
@@ -52,6 +56,14 @@ public class Meeting implements Serializable {
 	@UpdateTimestamp
 	@Column(name = "updatedat")
 	private Date updatedAt;
+
+	public boolean isReminder() {
+		return Boolean.TRUE.equals(reminder);
+	}
+
+	public void setReminder(boolean reminder) {
+		this.reminder = reminder;
+	}
 
 	public Date getCreatedAt() {
 		return createdAt;

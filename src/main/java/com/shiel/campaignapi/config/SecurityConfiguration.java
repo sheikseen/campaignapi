@@ -62,7 +62,7 @@ public class SecurityConfiguration {
 						"/meetings/update/*", "/meetings/delete/*", "/users/all", "/zoom-meetings/add",
 						"/zoom-meetings/delete/*", "/zoom-meetings/update/{meetingId}", "/roles/**", "/country/add",
 						"/medias/add", "/medias/update/*", "/medias/delete/*", "/admin/**", "/push/send-token",
-						"/push/send-to-user", "/push/manual-trigger")
+						"/push/send-to-user", "/push/manual-trigger", "/push/progress")
 				.hasRole("ADMIN")
 
 				.requestMatchers("/booking/add", "/booking/{bookingId}", "/booking/user/{userId}",

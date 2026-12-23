@@ -2,7 +2,6 @@ package com.shiel.campaignapi.service;
 
 import org.quartz.*;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import com.shiel.campaignapi.entity.ZoomMeetings;
@@ -24,10 +23,6 @@ public class MeetingSchedulerService {
 
 	@Autowired
 	private Scheduler scheduler;
-
-	/** Off by default, so that a test server does not message real phones. */
-	@Value("${ZOOM_REMINDERS_ENABLED:false}")
-	private boolean remindersEnabled;
 
 	private static final Logger logger = LoggerFactory.getLogger(MeetingSchedulerService.class);
 
@@ -76,12 +71,12 @@ public class MeetingSchedulerService {
 		}
 	}
 
-	/** Sets the weekly reminder to match the meeting, or removes it when the meeting is switched off. */
+	/** Sets the weekly reminder to match the meeting, or removes it when the meeting or its reminder is switched off. */
 	public void refreshReminder(ZoomMeetings meeting) {
 		Integer meetingId = meeting.getMeetingId();
 		try {
 			cancelReminder(meetingId);
-			if (!remindersEnabled || !meeting.isActive()) {
+			if (!meeting.isReminder() || !meeting.isActive()) {
 				return;
 			}
 			ZonedDateTime reminder = getNextMeetingTime(meeting.getDay(), meeting.getTime(), meeting.getTimeZone())

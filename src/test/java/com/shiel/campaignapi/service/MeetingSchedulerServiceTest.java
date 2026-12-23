@@ -17,7 +17,6 @@ import org.quartz.Scheduler;
 import org.quartz.Trigger;
 import org.quartz.TriggerKey;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
-import org.springframework.core.env.MapPropertySource;
 import org.springframework.boot.autoconfigure.quartz.QuartzAutoConfiguration;
 
 import com.shiel.campaignapi.entity.ZoomMeetings;
@@ -30,16 +29,9 @@ class MeetingSchedulerServiceTest {
 
 	@BeforeEach
 	void start() {
-		start(true);
-	}
-
-	private void start(boolean enabled) {
 		context = new AnnotationConfigApplicationContext();
-		context.getEnvironment().getPropertySources()
-				.addFirst(new MapPropertySource("test", java.util.Map.of("ZOOM_REMINDERS_ENABLED", enabled)));
 		context.registerBean(PushNotificationService.class, () -> push);
-		context.register(org.springframework.boot.autoconfigure.context.PropertyPlaceholderAutoConfiguration.class,
-				QuartzAutoConfiguration.class, MeetingSchedulerService.class);
+		context.register(QuartzAutoConfiguration.class, MeetingSchedulerService.class);
 		context.refresh();
 	}
 
@@ -84,10 +76,10 @@ class MeetingSchedulerServiceTest {
 	}
 
 	@Test
-	void staysQuietUnlessSwitchedOn() throws Exception {
-		context.close();
-		start(false);
-		refresh(meeting("Sunday", LocalTime.of(19, 30)));
+	void staysQuietUntilTheReminderIsSwitchedOn() throws Exception {
+		ZoomMeetings meeting = meeting("Sunday", LocalTime.of(19, 30));
+		meeting.setReminder(false);
+		refresh(meeting);
 		assertNull(trigger());
 	}
 
@@ -95,7 +87,7 @@ class MeetingSchedulerServiceTest {
 	void theJobReallySends() throws Exception {
 		refresh(meeting("Sunday", LocalTime.of(19, 30)));
 		scheduler().triggerJob(JobKey.jobKey("meeting_1"));
-		verify(push, timeout(5000)).sendNotification("Zoom meeting", "Kottayam starts in 15 minutes.");
+		verify(push, timeout(5000)).announce("Zoom meeting", "Kottayam starts in 15 minutes.");
 	}
 
 	private void refresh(ZoomMeetings meeting) {
@@ -121,6 +113,7 @@ class MeetingSchedulerServiceTest {
 		meeting.setDay(day);
 		meeting.setTime(time);
 		meeting.setTimeZone(INDIA.getId());
+		meeting.setReminder(true);
 		return meeting;
 	}
 }

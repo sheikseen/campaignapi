@@ -33,9 +33,11 @@ import com.shiel.campaignapi.dto.RevenueReportDto;
 import com.shiel.campaignapi.dto.SignupUserDto;
 import com.shiel.campaignapi.entity.Booking;
 import com.shiel.campaignapi.entity.Event;
+import com.shiel.campaignapi.entity.Meeting;
 import com.shiel.campaignapi.entity.User;
 import com.shiel.campaignapi.service.AdminService;
 import com.shiel.campaignapi.service.BookingService;
+import com.shiel.campaignapi.service.MeetingService;
 
 /** For the dashboard only. SecurityConfiguration opens events, bookings and images to managers; the rest is for admins. */
 @RestController
@@ -44,14 +46,17 @@ public class AdminController {
 	private final AdminService adminService;
 	private final BookingService bookingService;
 	private final ZoomMeetingService zoomMeetingService;
+	private final MeetingService meetingService;
 	private final ImageService imageService;
 	private final ActivityLogService activityLog;
 
 	public AdminController(AdminService adminService, BookingService bookingService,
-			ZoomMeetingService zoomMeetingService, ImageService imageService, ActivityLogService activityLog) {
+			ZoomMeetingService zoomMeetingService, MeetingService meetingService, ImageService imageService,
+			ActivityLogService activityLog) {
 		this.adminService = adminService;
 		this.bookingService = bookingService;
 		this.zoomMeetingService = zoomMeetingService;
+		this.meetingService = meetingService;
 		this.imageService = imageService;
 		this.activityLog = activityLog;
 	}
@@ -100,6 +105,20 @@ public class AdminController {
 	public ZoomMeetings setZoomMeetingActive(@PathVariable Integer meetingId, @RequestParam boolean active) {
 		ZoomMeetings meeting = zoomMeetingService.setActive(meetingId, active);
 		activityLog.record(active ? Action.ZOOM_SWITCHED_ON : Action.ZOOM_SWITCHED_OFF, meetingId, meeting.getPlace());
+		return meeting;
+	}
+
+	@PostMapping("/zoom-meetings/{meetingId}/reminder")
+	public ZoomMeetings setZoomMeetingReminder(@PathVariable Integer meetingId, @RequestParam boolean reminder) {
+		ZoomMeetings meeting = zoomMeetingService.setReminder(meetingId, reminder);
+		activityLog.record(Action.ZOOM_UPDATED, meetingId, meeting.getPlace());
+		return meeting;
+	}
+
+	@PostMapping("/meetings/{meetingId}/reminder")
+	public Meeting setMeetingReminder(@PathVariable Long meetingId, @RequestParam boolean reminder) {
+		Meeting meeting = meetingService.setReminder(meetingId, reminder);
+		activityLog.record(Action.MEETING_UPDATED, meetingId, meeting.getTitle());
 		return meeting;
 	}
 

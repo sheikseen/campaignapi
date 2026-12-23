@@ -18,7 +18,7 @@ public class NotificationJob implements Job {
 	@Override
 	public void execute(JobExecutionContext context) {
 		String place = context.getMergedJobDataMap().getString("place");
-		pushNotificationService.sendNotification("Zoom meeting",
+		pushNotificationService.announce("Zoom meeting",
 				place + " starts in " + MeetingSchedulerService.REMINDER_MINUTES + " minutes.");
 	}
 }
