@@ -12,6 +12,8 @@ public class ZoomMeetingDto {
 	private LocalTime time;
 	private String timeZone;
 	private String district;
+	/** Null keeps the saved length. */
+	private Integer lengthMinutes;
 	public Integer getMeetingId() {
 		return meetingId;
 	}
@@ -68,6 +70,12 @@ public class ZoomMeetingDto {
 	}
 	public void setDistrict(String district) {
 		this.district = district;
+	}
+	public Integer getLengthMinutes() {
+		return lengthMinutes;
+	}
+	public void setLengthMinutes(Integer lengthMinutes) {
+		this.lengthMinutes = lengthMinutes;
 	}
 	public ZoomMeetingDto() {
 		

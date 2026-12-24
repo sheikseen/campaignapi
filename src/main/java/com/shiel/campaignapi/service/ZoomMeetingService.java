@@ -7,6 +7,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import com.shiel.campaignapi.dto.LiveMeeting;
 import com.shiel.campaignapi.dto.ZoomMeetingDto;
 import com.shiel.campaignapi.entity.ZoomMeetings;
 import com.shiel.campaignapi.repository.ZoomMeetingRepository;
@@ -14,11 +15,17 @@ import com.shiel.campaignapi.repository.ZoomMeetingRepository;
 import jakarta.validation.Valid;
 
 import java.time.DateTimeException;
+import java.time.DayOfWeek;
+import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
+import java.time.temporal.TemporalAdjusters;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
@@ -29,6 +36,9 @@ public class ZoomMeetingService {
 	private final ZoomMeetingRepository zoomMeetingRepository;
 	private static final Logger logger = LoggerFactory.getLogger(ZoomMeetingService.class);
 	private final MeetingSchedulerService meetingSchedulerService;
+	private static final int MIN_LENGTH = 5;
+	private static final int MAX_LENGTH = 720;
+	private static final Duration LIVE_AHEAD = Duration.ofDays(1);
 
 	public ZoomMeetingService(ZoomMeetingRepository zoomMeetingRepository,
 			MeetingSchedulerService meetingSchedulerService) {
@@ -41,6 +51,7 @@ public class ZoomMeetingService {
 	}
 
 	public ZoomMeetings saveMeeting(ZoomMeetingDto zoomDto) {
+		checkLength(zoomDto);
 		logger.info("Saving Zoom Meetings");
 		try {
 			String timeZone = zoomDto.getTimeZone();
@@ -83,6 +94,9 @@ public class ZoomMeetingService {
 			zoomMeeting.setTime(meetingTime);
 			zoomMeeting.setTimeZone(timeZone);
 			zoomMeeting.setDistrict(zoomDto.getDistrict());
+			if (zoomDto.getLengthMinutes() != null) {
+				zoomMeeting.setLengthMinutes(zoomDto.getLengthMinutes());
+			}
 			
 			  ZoomMeetings savedMeeting = zoomMeetingRepository.save(zoomMeeting);
 			
@@ -117,6 +131,50 @@ public class ZoomMeetingService {
 		return saveAndRefresh(meeting);
 	}
 
+	public ZoomMeetings setShowLive(Integer meetingId, boolean showLive) {
+		ZoomMeetings meeting = getMeeting(meetingId);
+		meeting.setShowLive(showLive);
+		return zoomMeetingRepository.save(meeting);
+	}
+
+	/** The meetings to show as live that are on now or start within a day, the earliest first. */
+	public List<LiveMeeting> findLiveMeetings(Instant now) {
+		return zoomMeetingRepository.findAll().stream()
+				.filter(meeting -> meeting.isActive() && meeting.isShowLive())
+				.flatMap(meeting -> toLive(meeting, now).stream())
+				.filter(meeting -> meeting.startsInSeconds() <= LIVE_AHEAD.toSeconds())
+				.sorted(Comparator.comparingLong(LiveMeeting::startsInSeconds)).toList();
+	}
+
+	private static Optional<LiveMeeting> toLive(ZoomMeetings meeting, Instant now) {
+		try {
+			ZonedDateTime here = now.atZone(ZoneId.of(meeting.getTimeZone()));
+			DayOfWeek day = DayOfWeek.valueOf(meeting.getDay().trim().toUpperCase(Locale.ROOT));
+			ZonedDateTime start = here.with(TemporalAdjusters.previousOrSame(day)).with(meeting.getTime());
+			if (start.isAfter(here)) {
+				start = start.minusWeeks(1);
+			}
+			// The last one may still be on, also after midnight.
+			if (!start.plusMinutes(meeting.getLengthMinutes()).isAfter(here)) {
+				start = start.plusWeeks(1);
+			}
+			long startsIn = Duration.between(now, start).toSeconds();
+			return Optional.of(new LiveMeeting(meeting.getMeetingId(), meeting.getPlace(), meeting.getZoomLink(),
+					start.toInstant(), startsIn, startsIn + meeting.getLengthMinutes() * 60L));
+		} catch (DateTimeException | IllegalArgumentException e) {
+			// Old meetings can have a day or time zone that is not valid.
+			logger.warn("Zoom meeting {} cannot be shown as live: {}", meeting.getMeetingId(), e.getMessage());
+			return Optional.empty();
+		}
+	}
+
+	private static void checkLength(ZoomMeetingDto meeting) {
+		Integer minutes = meeting.getLengthMinutes();
+		if (minutes != null && (minutes < MIN_LENGTH || minutes > MAX_LENGTH)) {
+			throw new IllegalArgumentException("The length must be from " + MIN_LENGTH + " to " + MAX_LENGTH + " minutes");
+		}
+	}
+
 	private ZoomMeetings getMeeting(Integer meetingId) {
 		return zoomMeetingRepository.findById(meetingId.toString()).orElseThrow(
 				() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Zoom meeting not found with ID: " + meetingId));
@@ -133,6 +191,7 @@ public class ZoomMeetingService {
 	}
 
 	public ZoomMeetings updateMeeting(ZoomMeetingDto zoomMeetingDto) {
+		checkLength(zoomMeetingDto);
 		logger.info("update Zoom Meetings");
 		try {
 			Optional<ZoomMeetings> existingMeeting = zoomMeetingRepository
@@ -147,6 +206,9 @@ public class ZoomMeetingService {
 				zoomMeeting.setTime(zoomMeetingDto.getTime());
 				zoomMeeting.setTimeZone(zoomMeetingDto.getTimeZone());
 				zoomMeeting.setDistrict(zoomMeetingDto.getDistrict());
+				if (zoomMeetingDto.getLengthMinutes() != null) {
+					zoomMeeting.setLengthMinutes(zoomMeetingDto.getLengthMinutes());
+				}
 				return saveAndRefresh(zoomMeeting);
 			} else {
 				return null;
@@ -195,6 +257,7 @@ public class ZoomMeetingService {
 		zoomMeetingDto.setTime(zoomMeeting.getTime());
 		zoomMeetingDto.setTimeZone(zoomMeeting.getTimeZone());
 		zoomMeetingDto.setDistrict(zoomMeeting.getDistrict());
+		zoomMeetingDto.setLengthMinutes(zoomMeeting.getLengthMinutes());
 		return zoomMeetingDto;
 
 	}

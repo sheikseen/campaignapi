@@ -18,6 +18,7 @@ import jakarta.persistence.Table;
 @Table(name = "zoom_meetings")
 public class ZoomMeetings implements Serializable {
 	private static final long serialVersionUID = 1L;
+	private static final int DEFAULT_LENGTH = 60;
 
 	@Id
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -56,6 +57,14 @@ public class ZoomMeetings implements Serializable {
 	@Column(name = "reminder")
 	private Boolean reminder;
 
+	/** Whether the app shows it as live while it is on. Null on meetings from before this column, which count as off. */
+	@Column(name = "showlive")
+	private Boolean showLive;
+
+	/** Null on meetings from before this column. */
+	@Column(name = "lengthminutes")
+	private Integer lengthMinutes;
+
 	@CreationTimestamp
 	@Column(updatable = false, name = "createdat")
 	private Date createdAt;
@@ -63,6 +72,22 @@ public class ZoomMeetings implements Serializable {
 	@UpdateTimestamp
 	@Column(name = "updatedat")
 	private Date updatedAt;
+
+	public boolean isShowLive() {
+		return Boolean.TRUE.equals(showLive);
+	}
+
+	public void setShowLive(boolean showLive) {
+		this.showLive = showLive;
+	}
+
+	public int getLengthMinutes() {
+		return lengthMinutes == null ? DEFAULT_LENGTH : lengthMinutes;
+	}
+
+	public void setLengthMinutes(int lengthMinutes) {
+		this.lengthMinutes = lengthMinutes;
+	}
 
 	public boolean isReminder() {
 		return Boolean.TRUE.equals(reminder);

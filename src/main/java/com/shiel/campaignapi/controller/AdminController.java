@@ -194,6 +194,14 @@ public class AdminController {
 		return meeting;
 	}
 
+	/** Whether the mobile app shows the meeting as live while it is on. */
+	@PostMapping("/zoom-meetings/{meetingId}/live")
+	public ZoomMeetings setZoomMeetingShowLive(@PathVariable Integer meetingId, @RequestParam boolean showLive) {
+		ZoomMeetings meeting = zoomMeetingService.setShowLive(meetingId, showLive);
+		activityLog.record(Action.ZOOM_UPDATED, meetingId, meeting.getPlace());
+		return meeting;
+	}
+
 	@PostMapping("/meetings/{meetingId}/reminder")
 	public Meeting setMeetingReminder(@PathVariable Long meetingId, @RequestParam boolean reminder) {
 		Meeting meeting = meetingService.setReminder(meetingId, reminder);

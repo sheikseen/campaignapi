@@ -2,6 +2,7 @@ package com.shiel.campaignapi.controller;
 
 import com.shiel.campaignapi.entity.ActivityLog.Action;
 import com.shiel.campaignapi.service.ActivityLogService;
+import java.time.Instant;
 import java.util.List;
 
 import org.springframework.beans.factory.annotation.Autowired;
@@ -16,6 +17,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.shiel.campaignapi.dto.LiveMeeting;
 import com.shiel.campaignapi.dto.ZoomMeetingDto;
 import com.shiel.campaignapi.entity.ZoomMeetings;
 import com.shiel.campaignapi.service.ZoomMeetingService;
@@ -49,6 +51,12 @@ public class ZoomMeetingController {
 			return ResponseEntity.status(HttpStatus.NOT_FOUND).body("No Zoom meetings found");
 		}
 		return ResponseEntity.ok(meetings);
+	}
+
+	/** Public, for the mobile app. An empty list is answered with [] and not with 404. */
+	@GetMapping("/live")
+	public List<LiveMeeting> getLiveMeetings() {
+		return zoomMeetingService.findLiveMeetings(Instant.now());
 	}
 
     @GetMapping("/zoom-meeting-time")
