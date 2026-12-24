@@ -94,6 +94,15 @@ public class PushNotificationService {
 		}
 	}
 
+	/**
+	 * Tells one member about something of their own, on every server. Runs in the background, because a caller should
+	 * not wait for Expo.
+	 */
+	@Async
+	public void notifyMember(Integer userId, String title, String message) {
+		sendNotificationToUser(String.valueOf(userId), title, message);
+	}
+
 	/** Waits until every phone is done. */
 	public SendResult sendNotification(String title, String message) {
 		return send(tokenRepository.findAll(), title, message).join().result();

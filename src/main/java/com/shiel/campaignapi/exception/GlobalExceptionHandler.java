@@ -9,6 +9,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.data.mapping.PropertyReferenceException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
@@ -106,6 +107,9 @@ public class GlobalExceptionHandler {
 				|| ex instanceof PropertyReferenceException) {
 			status = HttpStatus.BAD_REQUEST;
 			detail = "The request contains a value that is not valid.";
+		} else if (ex instanceof OptimisticLockingFailureException) {
+			status = HttpStatus.CONFLICT;
+			detail = "This was changed by someone else at the same moment. Load it again.";
 		} else if (ex instanceof DataIntegrityViolationException) {
 			// 1048 is MariaDB's "column cannot be null".
 			boolean conflict = ex.getCause() instanceof ConstraintViolationException violation

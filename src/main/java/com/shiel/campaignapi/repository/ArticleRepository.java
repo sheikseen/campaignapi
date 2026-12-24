@@ -12,6 +12,7 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.shiel.campaignapi.dto.ArticleRef;
 import com.shiel.campaignapi.dto.ArticleSummary;
 import com.shiel.campaignapi.entity.Article;
 
@@ -37,6 +38,10 @@ public interface ArticleRepository extends JpaRepository<Article, Long>, JpaSpec
 	List<ArticleSummary> findHighlights(Pageable pageable);
 
 	Optional<Article> findByArticleIdAndVisibleTrueAndRemovedFalse(Long articleId);
+
+	@Query("select new com.shiel.campaignapi.dto.ArticleRef(a.articleId, a.title) from Article a "
+			+ "where a.articleId in :articleIds and a.visible = true and a.removed = false")
+	List<ArticleRef> findRefs(Collection<Long> articleIds);
 
 	Optional<Article> findByArticleIdAndRemovedFalse(Long articleId);
 

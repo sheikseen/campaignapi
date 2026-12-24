@@ -51,7 +51,8 @@ public class SecurityConfiguration {
 						"/books/{bookId}", "/medias/{mediaId}", "/events/{eventId}", "/zoom-meetings/all",
 						"/zoom-meetings/{meetingId}", "/country/all", "/books/types", "/events/status",
 						"/push/get-all-tokens", "/images/*", "/social-links/all", "/videos",
-						"/videos/playlists", "/articles", "/articles/*")
+						"/videos/playlists", "/articles", "/articles/*",
+						"/prayer-requests", "/questions")
 				.permitAll()
 				// Managers run events and bookings. Deleting events, users, roles and the rest stay with admins.
 				.requestMatchers("/events/add", "/events/update/*", "/booking/all", "/booking/event/{eventId}",
@@ -66,7 +67,7 @@ public class SecurityConfiguration {
 						"/push/send-to-user", "/push/manual-trigger", "/push/progress")
 				.hasRole("ADMIN")
 
-				.requestMatchers("/booking/add", "/booking/{bookingId}", "/booking/user/{userId}",
+				.requestMatchers("/prayer-requests/**", "/questions/**", "/booking/add", "/booking/{bookingId}", "/booking/user/{userId}",
 						"/users/update/*", "/users/{userId}", "/users/delete/*", "/booking/isUserBooked",
 						"/booking/delete/{bookingId}", "/dependent/update/{dependentId}", "/dependent/delete/**",
 						"/actuator/quartz/jobs", "/actuator/quartz/jobs/DEFAULT/**")
