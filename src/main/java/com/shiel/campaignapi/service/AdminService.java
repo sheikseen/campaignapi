@@ -210,7 +210,7 @@ public class AdminService {
 	}
 
 	@SafeVarargs
-	private static Predicate contains(CriteriaBuilder cb, String q, Expression<String>... fields) {
+	static Predicate contains(CriteriaBuilder cb, String q, Expression<String>... fields) {
 		String escaped = q.trim().toLowerCase().replace("!", "!!").replace("%", "!%").replace("_", "!_");
 		return cb.or(Stream.of(fields).map(field -> cb.like(cb.lower(field), "%" + escaped + "%", '!'))
 				.toArray(Predicate[]::new));
