@@ -250,7 +250,7 @@ public class AdminController {
 		return Map.of("url", imageService.save(file));
 	}
 
-	/** type is the start of an action: EVENT, BOOKING, USER, BOOK, MEETING, ZOOM, SOCIAL or VIDEO. */
+	/** type is the start of an action: EVENT, BOOKING, USER, BOOK, MEETING, ZOOM, SOCIAL, VIDEO or ARTICLE. */
 	@GetMapping("/activity")
 	public PageResponse<ActivityLog> getActivity(@RequestParam(required = false) String q,
 			@RequestParam(required = false) String type,
