@@ -402,6 +402,11 @@ public class BookingService {
 
 			if (optionalBooking.isPresent()) {
 				Booking booking = optionalBooking.get();
+				Booking.BookingStatus next = bookingDto.getBookingStatus();
+				if (next != booking.getBookingStatus()
+						&& (next == Booking.BookingStatus.CANCELLED || next == Booking.BookingStatus.REJECTED)) {
+					booking.getEventId().requireNotOver();
+				}
 				booking.setPaymentVia(bookingDto.getPaymentVia());
 				// The mobile app crashes on a booking without a total.
 				if (bookingDto.getTotalAmount() != null) {
@@ -440,7 +445,7 @@ public class BookingService {
 			logger.info("Fetching booking with dependents for booking ID: {}", bookingId);
 			Booking booking = bookingRepository.findById(bookingId)
 					.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Booking not found with ID: " + bookingId));
-			CurrentUser.requireSelfOrStaff(booking.getUserId().getUserId());
+			CurrentUser.requireSelfOrManager(booking.getUserId().getUserId());
 			logger.debug("Booking found: {}", booking.getBookingId());
 
 			BookingDto bookingDto = new BookingDto();
@@ -539,7 +544,8 @@ public class BookingService {
 			logger.info("Cancelling booking for booking ID: {}", bookingId);
 			Booking booking = bookingRepository.findById(bookingId)
 					.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Booking not found with ID: " + bookingId));
-			CurrentUser.requireSelfOrStaff(booking.getUserId().getUserId());
+			CurrentUser.requireSelfOrManager(booking.getUserId().getUserId());
+			booking.getEventId().requireNotOver();
 			if (!booking.isBookerAttending()) {
 				throw new ResponseStatusException(HttpStatus.CONFLICT, "This booking is already cancelled.");
 			}
@@ -696,7 +702,7 @@ public class BookingService {
 		if (!CurrentUser.isAdmin() && people.stream().anyMatch(person -> person.getCheckedInAt() != null
 				&& (person.getCheckedInBy() == null || !person.getCheckedInBy().equals(CurrentUser.id())))) {
 			throw new ResponseStatusException(HttpStatus.FORBIDDEN,
-					"Only the manager who checked this person in, or an admin, can change this.");
+					"Only the person who checked them in, or an admin, can change this.");
 		}
 	}
 

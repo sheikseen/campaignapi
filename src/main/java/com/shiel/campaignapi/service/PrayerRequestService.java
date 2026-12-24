@@ -110,13 +110,18 @@ public class PrayerRequestService {
 	}
 
 	private MyPrayer write(PrayerRequest prayer, PrayerForm form) {
+		boolean waitedAlready = prayer.getPrayerId() != null && prayer.getStatus() == Status.WAITING;
 		prayer.setText(required(form.text(), MAX_TEXT, "Write your prayer request"));
 		prayer.setHideName(form.hideName());
 		prayer.setTeamOnly(form.teamOnly());
 		prayer.setStatus(Status.WAITING);
 		prayer.setReason(null);
 		prayer.setExpiresAt(null);
-		return toMine(prayers.save(prayer));
+		MyPrayer saved = toMine(prayers.save(prayer));
+		if (!waitedAlready) {
+			push.notifyMembers(users.findManagerIds(), "A prayer request is waiting", "Open the Admin page to read it.");
+		}
+		return saved;
 	}
 
 	public MyPrayer markAnswered(Integer userId, Long prayerId, String thanks) {

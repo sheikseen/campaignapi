@@ -24,9 +24,14 @@ public final class CurrentUser {
 		return hasAnyRole(Set.of("ROLE_ADMIN"));
 	}
 
-	/** Admins, and managers, who run events and bookings. */
-	public static boolean isStaff() {
+	/** Admins, and managers, who run events and bookings. Not the staff who only check people in. */
+	public static boolean isManager() {
 		return hasAnyRole(Set.of("ROLE_ADMIN", "ROLE_MANAGER"));
+	}
+
+	/** Everyone who does work for the ministry in the app. */
+	public static boolean isTeam() {
+		return hasAnyRole(Set.of("ROLE_ADMIN", "ROLE_MANAGER", "ROLE_STAFF"));
 	}
 
 	private static boolean hasAnyRole(Set<String> roles) {
@@ -39,8 +44,8 @@ public final class CurrentUser {
 		requireSelfOr(isAdmin(), ownerId);
 	}
 
-	public static void requireSelfOrStaff(Integer ownerId) {
-		requireSelfOr(isStaff(), ownerId);
+	public static void requireSelfOrManager(Integer ownerId) {
+		requireSelfOr(isManager(), ownerId);
 	}
 
 	private static void requireSelfOr(boolean allowed, Integer ownerId) {

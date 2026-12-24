@@ -23,7 +23,7 @@ public class ActivityLogService {
 
 	/** Call it after the change succeeded. Members changing their own booking or profile are not logged. */
 	public void record(ActivityLog.Action action, Number recordId, String details) {
-		if (!CurrentUser.isStaff()) {
+		if (!CurrentUser.isTeam()) {
 			return;
 		}
 		try {

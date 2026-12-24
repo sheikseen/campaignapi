@@ -54,11 +54,19 @@ public class SecurityConfiguration {
 						"/videos/playlists", "/articles", "/articles/*",
 						"/prayer-requests", "/questions")
 				.permitAll()
-				// Managers run events and bookings. Deleting events, users, roles and the rest stay with admins.
+				// Staff check people in at a camp and book for people who come without a booking, and nothing else.
+				.requestMatchers("/booking/*/check-in", "/booking/*/undo-check-in", "/booking/*/payment",
+						"/admin/events/*/attendance-report", "/admin/bookings/members")
+				.hasAnyRole("ADMIN", "MANAGER", "STAFF")
+				.requestMatchers(HttpMethod.POST, "/admin/bookings")
+				.hasAnyRole("ADMIN", "MANAGER", "STAFF")
+				// Managers run events, bookings, videos, articles, prayer requests and questions. Deleting events, users,
+				// roles and the rest stay with admins.
 				.requestMatchers("/events/add", "/events/update/*", "/booking/all", "/booking/event/{eventId}",
-						"/booking/event/*/attendance", "/booking/update/*", "/booking/restore/*", "/booking/*/check-in",
-						"/booking/*/undo-check-in", "/booking/*/payment", "/booking/download/{eventId}", "/booking/download-pdf",
-						"/admin/events/**", "/admin/bookings/**", "/admin/images")
+						"/booking/event/*/attendance", "/booking/update/*", "/booking/restore/*",
+						"/booking/download/{eventId}", "/booking/download-pdf", "/admin/events/**", "/admin/bookings/**",
+						"/admin/images", "/admin/videos/**", "/admin/video-playlists/**", "/admin/youtube-channels/**",
+						"/admin/articles/**", "/admin/prayer-requests/**", "/admin/questions/**", "/admin/waiting")
 				.hasAnyRole("ADMIN", "MANAGER")
 				.requestMatchers("/events/delete/*", "/books/add", "/books/update/*", "/books/delete/*", "/meetings/add",
 						"/meetings/update/*", "/meetings/delete/*", "/users/all", "/zoom-meetings/add",
@@ -71,7 +79,7 @@ public class SecurityConfiguration {
 						"/users/update/*", "/users/{userId}", "/users/delete/*", "/booking/isUserBooked",
 						"/booking/delete/{bookingId}", "/dependent/update/{dependentId}", "/dependent/delete/**",
 						"/actuator/quartz/jobs", "/actuator/quartz/jobs/DEFAULT/**")
-				.hasAnyRole("USER", "MANAGER", "ADMIN").and()
+				.hasAnyRole("USER", "STAFF", "MANAGER", "ADMIN").and()
 
 				.anonymous(anonymous -> anonymous
 						.authorities(Collections.singletonList(new SimpleGrantedAuthority("ROLE_APPLICATION"))))

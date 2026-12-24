@@ -88,7 +88,9 @@ public class QuestionService {
 			throw new ResponseStatusException(HttpStatus.CONFLICT,
 					"You already have " + MAX_WAITING + " questions waiting for a reply.");
 		}
-		return toMine(questions.save(new Question(userId, text, form.privateOnly())), null);
+		MyQuestion saved = toMine(questions.save(new Question(userId, text, form.privateOnly())), null);
+		push.notifyMembers(users.findManagerIds(), "A question is waiting", "Open the Admin page to answer it.");
+		return saved;
 	}
 
 	public void deleteOwn(Integer userId, Long questionId) {

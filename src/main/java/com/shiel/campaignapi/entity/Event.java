@@ -5,6 +5,9 @@ import java.io.Serializable;
 import java.math.BigDecimal;
 import java.util.Date;
 
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
+
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 
@@ -238,6 +241,16 @@ public class Event implements Serializable {
 	public BigDecimal feeForAge(int age) {
 		BigDecimal fee = age < 6 ? BigDecimal.ZERO : age <= 12 ? childAmount : adultAmount;
 		return fee == null ? BigDecimal.ZERO : fee;
+	}
+
+	/**
+	 * A finished camp keeps its list of people, for everyone and also for admins. The end date counts too, because
+	 * the status changes only once an hour.
+	 */
+	public void requireNotOver() {
+		if (status == EventStatus.COMPLETED || (endDate != null && endDate.before(new Date()))) {
+			throw new ResponseStatusException(HttpStatus.CONFLICT, "This camp is over, so nobody can be removed from it.");
+		}
 	}
 
 	public enum EventStatus {

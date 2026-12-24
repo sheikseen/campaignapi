@@ -2,10 +2,12 @@ package com.shiel.campaignapi.repository;
 
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Query;
 import org.springframework.stereotype.Repository;
 
 import com.shiel.campaignapi.entity.User;
 
+import java.util.List;
 import java.util.Optional;
 
 @Repository
@@ -19,4 +21,8 @@ public interface UserRepository extends JpaRepository<User, Integer>, JpaSpecifi
 	Optional<User> findByPhone(String phone);
 
 	boolean existsByRoles_RoleName(String roleName);
+
+	/** Admins and managers, who read prayer requests and questions. */
+	@Query("select distinct u.userId from User u join u.roles r where r.roleName in ('ROLE_ADMIN', 'ROLE_MANAGER') and u.status = com.shiel.campaignapi.entity.User$UserStatus.ACTIVE")
+	List<Integer> findManagerIds();
 }

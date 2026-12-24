@@ -46,7 +46,15 @@ public class DataSeeder implements CommandLineRunner {
     @Override
     public void run(String... args) throws Exception {
         seedRolesAndCountries();
+        seedStaffRole();
         seedFirstAdmin();
+    }
+
+    /** Newer than the other roles, so databases that have those still need it. */
+    private void seedStaffRole() {
+        if (roleRepository.findByRoleName("ROLE_STAFF").isEmpty()) {
+            roleRepository.save(new Role(null, "ROLE_STAFF", "Checks people in at camps", null, null));
+        }
     }
 
     /** Signup cannot create admins, so the first one comes from ADMIN_EMAIL and ADMIN_PASSWORD. */

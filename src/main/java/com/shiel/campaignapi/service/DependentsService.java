@@ -40,7 +40,7 @@ public class DependentsService {
 		if (dependent == null) {
 			return null;
 		}
-		CurrentUser.requireSelfOrStaff(dependent.ownerId());
+		CurrentUser.requireSelfOrManager(dependent.ownerId());
 
 		if (booking != null && booking.getEventId() != null && booking.getTotalAmount() != null) {
 			booking.setTotalAmount(booking.getTotalAmount()
@@ -74,6 +74,7 @@ public class DependentsService {
 			Booking booking = dependent.getBookingId();
 
 			if (booking != null) {
+				booking.getEventId().requireNotOver();
 
 				booking.getDependents().remove(dependent);
 				booking.setDependentCount(booking.getDependents().size());

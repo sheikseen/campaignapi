@@ -103,6 +103,14 @@ public class PushNotificationService {
 		sendNotificationToUser(String.valueOf(userId), title, message);
 	}
 
+	/** The same for several members, such as the managers. */
+	@Async
+	public void notifyMembers(Collection<Integer> userIds, String title, String message) {
+		if (!userIds.isEmpty()) {
+			send(tokenRepository.findByUserIdIn(userIds.stream().map(String::valueOf).toList()), title, message).join();
+		}
+	}
+
 	/** Waits until every phone is done. */
 	public SendResult sendNotification(String title, String message) {
 		return send(tokenRepository.findAll(), title, message).join().result();

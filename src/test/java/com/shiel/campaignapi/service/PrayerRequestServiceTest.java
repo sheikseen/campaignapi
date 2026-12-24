@@ -85,6 +85,17 @@ class PrayerRequestServiceTest {
 	}
 
 	@Test
+	void managersAreToldOncePerWaitingRequest() {
+		PrayerForm form = new PrayerForm("Please pray", false, false);
+		service.update(OWNER, 5L, form);
+		verify(push, never()).notifyMembers(any(), anyString(), anyString());
+		service.approve(5L, READ);
+		service.update(OWNER, 5L, form);
+		service.update(OWNER, 5L, form);
+		verify(push, times(1)).notifyMembers(any(), anyString(), anyString());
+	}
+
+	@Test
 	void anEditHidesTheRequestAgain() {
 		service.approve(5L, READ);
 		assertTrue(prayer.isCurrent(new Date()));

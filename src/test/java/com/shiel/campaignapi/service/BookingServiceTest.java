@@ -189,6 +189,35 @@ class BookingServiceTest {
 	}
 
 	@Test
+	void nobodyIsRemovedFromACampThatIsOver() {
+		User admin = new User();
+		admin.setUserId(8);
+		signIn(admin, "ROLE_ADMIN");
+		Dependent dependent = addDependent(9, 8);
+		when(service.dependentRepository.findById(9L)).thenReturn(Optional.of(dependent));
+		DependentsService family = new DependentsService(service.dependentRepository, bookings);
+		family.eventRepository = service.eventRepository;
+		BookingDto cancelled = new BookingDto();
+		cancelled.setBookingId(5L);
+		cancelled.setBookingStatus(BookingStatus.CANCELLED);
+
+		// The hourly job has not run yet.
+		event.setEndDate(new java.util.Date(System.currentTimeMillis() - 1000));
+		assertStatus(HttpStatus.CONFLICT, () -> service.cancelBooking(5L));
+
+		event.setEndDate(null);
+		event.setStatus(Event.EventStatus.COMPLETED);
+		booking.setBookingStatus(BookingStatus.COMPLETED);
+		assertStatus(HttpStatus.CONFLICT, () -> service.cancelBooking(5L));
+		assertStatus(HttpStatus.CONFLICT, () -> family.deleteDependentById(9L));
+		assertStatus(HttpStatus.CONFLICT, () -> service.updateBooking(cancelled));
+
+		assertEquals(BookingStatus.COMPLETED, booking.getBookingStatus());
+		assertEquals(1, booking.getDependents().size());
+		verify(service.eventRepository, never()).releaseSeat(any());
+	}
+
+	@Test
 	void restoreUndoesACancel() {
 		service.cancelBooking(5L);
 		service.restoreBooking(5L);
