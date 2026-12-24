@@ -50,7 +50,7 @@ public class SecurityConfiguration {
 				.requestMatchers(HttpMethod.GET, "/events/all", "/meetings/all", "/meetings/{meetingId}", "/books/all",
 						"/books/{bookId}", "/medias/{mediaId}", "/events/{eventId}", "/zoom-meetings/all",
 						"/zoom-meetings/{meetingId}", "/country/all", "/books/types", "/events/status",
-						"/push/get-all-tokens", "/images/*")
+						"/push/get-all-tokens", "/images/*", "/social-links/all")
 				.permitAll()
 				// Managers run events and bookings. Deleting events, users, roles and the rest stay with admins.
 				.requestMatchers("/events/add", "/events/update/*", "/booking/all", "/booking/event/{eventId}",
