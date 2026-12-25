@@ -45,6 +45,10 @@ public class PrayerRequest {
 	@Column(name = "teamonly", nullable = false)
 	private boolean teamOnly;
 
+	/** Set by an admin or manager. The app shows it first. The default is for the rows that exist already. */
+	@Column(name = "emergency", columnDefinition = "boolean not null default false")
+	private boolean emergency;
+
 	// Text, because a database enum column would refuse values added later.
 	@Enumerated(EnumType.STRING)
 	@Column(name = "status", nullable = false, columnDefinition = "varchar(20)")
@@ -114,6 +118,14 @@ public class PrayerRequest {
 
 	public void setTeamOnly(boolean teamOnly) {
 		this.teamOnly = teamOnly;
+	}
+
+	public boolean isEmergency() {
+		return emergency;
+	}
+
+	public void setEmergency(boolean emergency) {
+		this.emergency = emergency;
 	}
 
 	public Status getStatus() {

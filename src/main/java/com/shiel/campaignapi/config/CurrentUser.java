@@ -48,6 +48,10 @@ public final class CurrentUser {
 		requireSelfOr(isManager(), ownerId);
 	}
 
+	public static void requireSelfOrTeam(Integer ownerId) {
+		requireSelfOr(isTeam(), ownerId);
+	}
+
 	private static void requireSelfOr(boolean allowed, Integer ownerId) {
 		Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
 		boolean isOwner = authentication != null && authentication.getPrincipal() instanceof User user

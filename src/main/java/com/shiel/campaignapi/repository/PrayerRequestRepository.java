@@ -14,13 +14,13 @@ import com.shiel.campaignapi.entity.PrayerRequest;
 public interface PrayerRequestRepository
 		extends JpaRepository<PrayerRequest, Long>, JpaSpecificationExecutor<PrayerRequest> {
 
-	/** What the app shows, the last approved or renewed first. Members who closed their account are left out. */
+	/** What the app shows, emergencies first, then the last approved or renewed. Members who closed their account are left out. */
 	@Query("""
 			select p from PrayerRequest p where p.teamOnly = false and p.expiresAt > :now
 			and p.status in (com.shiel.campaignapi.entity.PrayerRequest$Status.APPROVED, com.shiel.campaignapi.entity.PrayerRequest$Status.ANSWERED)
 			and exists (select u from User u where u.userId = p.userId
 			and (u.status is null or u.status <> com.shiel.campaignapi.entity.User$UserStatus.DEACTIVATED))
-			order by p.expiresAt desc, p.prayerId desc""")
+			order by p.emergency desc, p.expiresAt desc, p.prayerId desc""")
 	Page<PrayerRequest> findShown(Date now, Pageable pageable);
 
 	List<PrayerRequest> findByUserIdOrderByCreatedAtDesc(Integer userId);

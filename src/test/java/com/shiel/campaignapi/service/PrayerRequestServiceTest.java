@@ -148,6 +148,28 @@ class PrayerRequestServiceTest {
 	}
 
 	@Test
+	void anEmergencyEndsWithTheRequest() {
+		service.setEmergency(5L, true);
+		service.approve(5L, READ);
+		assertTrue(cardFor(null).emergency());
+		service.setEmergency(5L, false);
+		assertFalse(cardFor(null).emergency());
+
+		service.setEmergency(5L, true);
+		prayer.setExpiresAt(new Date(0));
+		service.renew(OWNER, 5L);
+		assertFalse(prayer.isEmergency());
+
+		service.setEmergency(5L, true);
+		service.markAnswered(OWNER, 5L, null);
+		assertFalse(prayer.isEmergency());
+		assertThrows(ResponseStatusException.class, () -> service.setEmergency(5L, true));
+
+		service.reject(5L, READ);
+		assertThrows(ResponseStatusException.class, () -> service.setEmergency(5L, true));
+	}
+
+	@Test
 	void refusesEmptyAndLongTexts() {
 		for (String text : new String[] { null, "  ", "x".repeat(501) }) {
 			assertThrows(IllegalArgumentException.class, () -> service.add(OWNER, new PrayerForm(text, false, false)));

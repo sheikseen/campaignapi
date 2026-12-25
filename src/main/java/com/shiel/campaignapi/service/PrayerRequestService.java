@@ -81,6 +81,7 @@ public class PrayerRequestService {
 			boolean mine = p.getUserId().equals(viewer);
 			User user = p.isHideName() ? null : names.get(p.getUserId());
 			return new PrayerCard(p.getPrayerId(), p.getText(), user == null ? null : user.getFullName(), p.getStatus(),
+					p.isEmergency(),
 					p.isThanksApproved() ? p.getThanks() : null, p.getCreatedAt(), mine,
 					praying.contains(p.getPrayerId()), mine ? totals.getOrDefault(p.getPrayerId(), 0L) : null);
 		}));
@@ -105,6 +106,7 @@ public class PrayerRequestService {
 		}
 		if (!isOpen(prayer)) {
 			requireRoom(userId);
+			prayer.setEmergency(false);
 		}
 		return write(prayer, form);
 	}
@@ -132,6 +134,7 @@ public class PrayerRequestService {
 		prayer.setThanks(optional(thanks, MAX_THANKS));
 		prayer.setThanksApproved(false);
 		prayer.setStatus(Status.ANSWERED);
+		prayer.setEmergency(false);
 		prayer.setExpiresAt(inThirtyDays());
 		return toMine(prayers.save(prayer));
 	}
@@ -144,6 +147,7 @@ public class PrayerRequestService {
 		}
 		if (!isOpen(prayer)) {
 			requireRoom(userId);
+			prayer.setEmergency(false);
 		}
 		prayer.setExpiresAt(inThirtyDays());
 		return toMine(prayers.save(prayer));
@@ -184,8 +188,8 @@ public class PrayerRequestService {
 	// The dashboard
 
 	public PageResponse<PrayerRequestDto> find(String q, View view, Pageable pageable) {
-		// What waits longest comes first.
-		Sort order = Sort.by(view == View.TO_CHECK ? Sort.Direction.ASC : Sort.Direction.DESC, "createdAt", "prayerId");
+		// Emergencies come first, then what waits longest.
+		Sort order = Sort.by(Sort.Direction.DESC, "emergency").and(Sort.by(view == View.TO_CHECK ? Sort.Direction.ASC : Sort.Direction.DESC, "createdAt", "prayerId"));
 		Page<PrayerRequest> page = prayers.findAll(filter(q, view),
 				PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), order));
 		List<Long> ids = page.map(PrayerRequest::getPrayerId).getContent();
@@ -197,7 +201,7 @@ public class PrayerRequestService {
 			User user = members.get(p.getUserId());
 			return new PrayerRequestDto(p.getPrayerId(), p.getVersion(), p.getUserId(),
 					user == null ? null : user.getFullName(), user == null ? null : user.getPhone(), p.getText(),
-					p.isHideName(), p.isTeamOnly(), p.getStatus(), p.getReason(), p.getThanks(), p.isThanksApproved(),
+					p.isHideName(), p.isTeamOnly(), p.isEmergency(), p.getStatus(), p.getReason(), p.getThanks(), p.isThanksApproved(),
 					p.getCreatedAt(), p.getExpiresAt(), p.isCurrent(now), praying.getOrDefault(p.getPrayerId(), 0L),
 					reports.getOrDefault(p.getPrayerId(), 0L));
 		}));
@@ -264,6 +268,7 @@ public class PrayerRequestService {
 		PrayerRequest prayer = asRead(prayerId, decision);
 		prayer.setReason(optional(decision.reason(), MAX_REASON));
 		prayer.setStatus(Status.REJECTED);
+		prayer.setEmergency(false);
 		prayer.setThanks(null);
 		prayer.setThanksApproved(false);
 		prayer.setExpiresAt(null);
@@ -290,6 +295,16 @@ public class PrayerRequestService {
 			throw new ResponseStatusException(HttpStatus.CONFLICT, "This request has no thank-you.");
 		}
 		prayer.setThanksApproved(true);
+		return prayers.save(prayer);
+	}
+
+	public PrayerRequest setEmergency(Long prayerId, boolean emergency) {
+		PrayerRequest prayer = get(prayerId);
+		if (emergency && (prayer.getStatus() == Status.ANSWERED || !isOpen(prayer))) {
+			throw new ResponseStatusException(HttpStatus.CONFLICT,
+					"Only a request that waits or is shown can be an emergency.");
+		}
+		prayer.setEmergency(emergency);
 		return prayers.save(prayer);
 	}
 

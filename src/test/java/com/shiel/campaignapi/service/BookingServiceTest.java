@@ -158,8 +158,9 @@ class BookingServiceTest {
 		assertStatus(HttpStatus.FORBIDDEN, () -> family.updateDependent(child(3)));
 		assertEquals(new BigDecimal("1000"), booking.getTotalAmount());
 
-		signIn(other, "ROLE_MANAGER");
+		signIn(other, "ROLE_STAFF");
 		family.updateDependent(child(13));
+		signIn(other, "ROLE_MANAGER");
 		assertEquals(new BigDecimal("1200"), booking.getTotalAmount());
 		family.updateDependent(child(5));
 		assertEquals(new BigDecimal("600"), booking.getTotalAmount());

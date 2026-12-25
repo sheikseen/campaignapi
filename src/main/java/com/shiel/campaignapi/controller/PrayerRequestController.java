@@ -122,6 +122,13 @@ public class PrayerRequestController {
 		log(Action.PRAYER_KEPT, prayers.clearReports(prayerId));
 	}
 
+	@PostMapping("/admin/prayer-requests/{prayerId}/emergency")
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	public void setEmergency(@PathVariable Long prayerId, @RequestParam boolean emergency) {
+		log(emergency ? Action.PRAYER_EMERGENCY_ON : Action.PRAYER_EMERGENCY_OFF,
+				prayers.setEmergency(prayerId, emergency));
+	}
+
 	@DeleteMapping("/admin/prayer-requests/{prayerId}")
 	@ResponseStatus(HttpStatus.NO_CONTENT)
 	public void delete(@PathVariable Long prayerId) {
