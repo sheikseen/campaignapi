@@ -8,7 +8,7 @@ import com.shiel.campaignapi.entity.ZoomMeetings;
 import com.shiel.campaignapi.scheduler.NotificationJob;
 
 import java.time.*;
-import java.util.Date;
+import java.util.Set;
 import java.util.TimeZone;
 
 import javax.annotation.PostConstruct;
@@ -71,7 +71,7 @@ public class MeetingSchedulerService {
 		}
 	}
 
-	/** Sets the weekly reminder to match the meeting, or removes it when the meeting or its reminder is switched off. */
+	/** Sets the two weekly messages, before and at the start, to match the meeting, or removes them when the meeting or its reminder is switched off. */
 	public void refreshReminder(ZoomMeetings meeting) {
 		Integer meetingId = meeting.getMeetingId();
 		try {
@@ -79,28 +79,32 @@ public class MeetingSchedulerService {
 			if (!meeting.isReminder() || !meeting.isActive()) {
 				return;
 			}
-			ZonedDateTime reminder = getNextMeetingTime(meeting.getDay(), meeting.getTime(), meeting.getTimeZone())
-					.minusMinutes(REMINDER_MINUTES);
+			ZonedDateTime start = getNextMeetingTime(meeting.getDay(), meeting.getTime(), meeting.getTimeZone());
 			JobDetail job = JobBuilder.newJob(NotificationJob.class)
 					.withIdentity("meeting_" + meetingId)
 					.usingJobData("place", meeting.getPlace())
+					.usingJobData("link", meeting.getZoomLink())
+					.usingJobData("minutes", meeting.getLengthMinutes())
 					.build();
-			// Sunday is 7 in java.time and 1 in Quartz.
-			Trigger trigger = TriggerBuilder.newTrigger()
-					.withIdentity("trigger_" + meetingId)
-					.withSchedule(CronScheduleBuilder
-							.weeklyOnDayAndHourAndMinute(reminder.getDayOfWeek().getValue() % 7 + 1, reminder.getHour(),
-									reminder.getMinute())
-							.inTimeZone(TimeZone.getTimeZone(reminder.getZone())))
-					.build();
-			Date next = scheduler.scheduleJob(job, trigger);
-			logger.info("Next reminder for Zoom meeting {}: {}", meetingId, next.toInstant());
+			Trigger before = weekly("trigger_" + meetingId, start.minusMinutes(REMINDER_MINUTES)).build();
+			Trigger live = weekly("live_" + meetingId, start).usingJobData(NotificationJob.LIVE, true).build();
+			scheduler.scheduleJob(job, Set.of(before, live), true);
+			logger.info("Reminders are set for Zoom meeting {}, which starts next at {}", meetingId, start);
 		} catch (SchedulerException | RuntimeException e) {
 			// Old meetings can have a day the scheduler does not understand. The meeting itself is saved.
 			logger.error("The reminder for Zoom meeting {} could not be set", meetingId, e);
 		}
 	}
 
+	private static TriggerBuilder<CronTrigger> weekly(String name, ZonedDateTime time) {
+		// Sunday is 7 in java.time and 1 in Quartz.
+		return TriggerBuilder.newTrigger().withIdentity(name)
+				.withSchedule(CronScheduleBuilder
+						.weeklyOnDayAndHourAndMinute(time.getDayOfWeek().getValue() % 7 + 1, time.getHour(), time.getMinute())
+						.inTimeZone(TimeZone.getTimeZone(time.getZone())));
+	}
+
+	/** Removes both messages. */
 	public void cancelReminder(Integer meetingId) throws SchedulerException {
 		scheduler.deleteJob(JobKey.jobKey("meeting_" + meetingId));
 	}

@@ -38,6 +38,7 @@ class PushNotificationServiceTest {
 	private final AtomicInteger atOnce = new AtomicInteger();
 	private final AtomicInteger mostAtOnce = new AtomicInteger();
 	private final List<String> channels = Collections.synchronizedList(new ArrayList<>());
+	private final List<JsonNode> received = Collections.synchronizedList(new ArrayList<>());
 	private int failures;
 	private long answerMillis;
 	private HttpServer expo;
@@ -49,6 +50,7 @@ class PushNotificationServiceTest {
 		expo.createContext("/", exchange -> {
 			JsonNode messages = new ObjectMapper().readTree(exchange.getRequestBody());
 			batches.add(messages.size());
+			messages.forEach(received::add);
 			channels.addAll(messages.findValuesAsText("channelId"));
 			authorization.add(exchange.getRequestHeaders().getFirst("Authorization"));
 			// Like Expo, refuse a request with phones of two projects.
@@ -100,6 +102,22 @@ class PushNotificationServiceTest {
 	}
 
 	@Test
+	void aLinkGoesOnlyWithTheMessageThatHasOne() {
+		when(tokens.findAll()).thenReturn(phones(1));
+
+		service.announce("Title", "Message", "https://zoom.us/j/1", 15);
+		service.announce("Title", "Message", null, 15);
+		service.announce("Title", "Message");
+
+		assertEquals("https://zoom.us/j/1", received.get(0).path("data").path("link").asText());
+		// Expo refuses a time to live that is not a number.
+		assertTrue(received.get(0).path("ttl").isInt());
+		assertEquals(900, received.get(0).path("ttl").asInt());
+		assertFalse(received.get(1).has("data"));
+		assertFalse(received.get(2).has("data") || received.get(2).has("ttl"));
+	}
+
+	@Test
 	void phonesOfTheOldAndTheNewAppAreSentSeparately() {
 		List<ExpoPushToken> saved = phones(150);
 		for (int i = 0; i < 120; i++) {
@@ -115,7 +133,7 @@ class PushNotificationServiceTest {
 
 	@Test
 	void automaticMessagesAreSentOnlyByTheLiveServer() {
-		new PushNotificationService(tokens, "http://127.0.0.1:1/", "", false).announce("Title", "Message");
+		new PushNotificationService(tokens, "http://127.0.0.1:1/", "", false).announce("Title", "Message", "https://zoom.us/j/1", 15);
 		verifyNoInteractions(tokens);
 
 		assertEquals(true, autoPushWith("prod"));

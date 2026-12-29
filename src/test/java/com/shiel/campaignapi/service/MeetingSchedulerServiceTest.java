@@ -23,6 +23,7 @@ import com.shiel.campaignapi.entity.ZoomMeetings;
 
 /** Uses the same Quartz setup as the app, with a mocked sender. */
 class MeetingSchedulerServiceTest {
+	private static final String LINK = "https://us06web.zoom.us/j/1";
 	private static final ZoneId INDIA = ZoneId.of("Asia/Kolkata");
 	private final PushNotificationService push = mock(PushNotificationService.class);
 	private AnnotationConfigApplicationContext context;
@@ -67,6 +68,7 @@ class MeetingSchedulerServiceTest {
 		meeting.setActive(false);
 		refresh(meeting);
 		assertNull(trigger());
+		assertNull(scheduler().getTrigger(TriggerKey.triggerKey("live_1")));
 	}
 
 	@Test
@@ -87,7 +89,18 @@ class MeetingSchedulerServiceTest {
 	void theJobReallySends() throws Exception {
 		refresh(meeting("Sunday", LocalTime.of(19, 30)));
 		scheduler().triggerJob(JobKey.jobKey("meeting_1"));
-		verify(push, timeout(5000)).announce("Zoom meeting", "Kottayam starts in 15 minutes.");
+		verify(push, timeout(5000)).announce("Zoom meeting", "Kottayam starts in 15 minutes.", LINK, 15);
+	}
+
+	@Test
+	void saysWhenTheMeetingIsLive() throws Exception {
+		refresh(meeting("Sunday", LocalTime.of(19, 30)));
+		Trigger live = scheduler().getTrigger(TriggerKey.triggerKey("live_1"));
+		assertEquals(DayOfWeek.SUNDAY, at(live.getNextFireTime()).getDayOfWeek());
+		assertEquals(LocalTime.of(19, 30), at(live.getNextFireTime()).toLocalTime());
+
+		scheduler().triggerJob(JobKey.jobKey("meeting_1"), live.getJobDataMap());
+		verify(push, timeout(5000)).announce("\uD83D\uDD34 Kottayam is live", "Tap to join live now", LINK, 90);
 	}
 
 	private void refresh(ZoomMeetings meeting) {
@@ -113,6 +126,8 @@ class MeetingSchedulerServiceTest {
 		meeting.setDay(day);
 		meeting.setTime(time);
 		meeting.setTimeZone(INDIA.getId());
+		meeting.setZoomLink(LINK);
+		meeting.setLengthMinutes(90);
 		meeting.setReminder(true);
 		return meeting;
 	}

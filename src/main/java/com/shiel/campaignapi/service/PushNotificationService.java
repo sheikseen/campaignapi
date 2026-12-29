@@ -3,6 +3,7 @@ package com.shiel.campaignapi.service;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -77,8 +78,26 @@ public class PushNotificationService {
 	 */
 	@Async
 	public void announce(String title, String message) {
+		announceContent(title, message, content(title, message));
+	}
+
+	/**
+	 * The same, for a message that opens a link when it is tapped. A phone that is off for longer than these minutes
+	 * does not get it any more. Older versions of the app only open themselves.
+	 */
+	@Async
+	public void announce(String title, String message, String link, int minutes) {
+		Map<String, Object> content = content(title, message);
+		content.put("ttl", minutes * 60);
+		if (link != null) {
+			content.put("data", Map.of("link", link));
+		}
+		announceContent(title, message, content);
+	}
+
+	private void announceContent(String title, String message, Map<String, Object> content) {
 		if (autoPush) {
-			sendNotification(title, message);
+			send(tokenRepository.findAll(), content).join();
 		} else {
 			logger.info("Not sent, automatic messages are off: {}: {}", title, message);
 		}
@@ -88,7 +107,7 @@ public class PushNotificationService {
 	@Async
 	public void announceTo(Collection<String> userIds, String title, String message) {
 		if (autoPush) {
-			send(tokenRepository.findByUserIdIn(userIds), title, message).join();
+			send(tokenRepository.findByUserIdIn(userIds), content(title, message)).join();
 		} else {
 			logger.info("Not sent to {} members, automatic messages are off: {}: {}", userIds.size(), title, message);
 		}
@@ -107,18 +126,19 @@ public class PushNotificationService {
 	@Async
 	public void notifyMembers(Collection<Integer> userIds, String title, String message) {
 		if (!userIds.isEmpty()) {
-			send(tokenRepository.findByUserIdIn(userIds.stream().map(String::valueOf).toList()), title, message).join();
+			send(tokenRepository.findByUserIdIn(userIds.stream().map(String::valueOf).toList()), content(title, message))
+					.join();
 		}
 	}
 
 	/** Waits until every phone is done. */
 	public SendResult sendNotification(String title, String message) {
-		return send(tokenRepository.findAll(), title, message).join().result();
+		return send(tokenRepository.findAll(), content(title, message)).join().result();
 	}
 
 	/** Waits until every phone is done. */
 	public SendResult sendNotificationToUser(String userId, String title, String message) {
-		return send(tokenRepository.findByUserId(userId), title, message).join().result();
+		return send(tokenRepository.findByUserId(userId), content(title, message)).join().result();
 	}
 
 	/**
@@ -131,7 +151,7 @@ public class PushNotificationService {
 					"Another message is still being sent. Wait until it is finished.");
 		}
 		List<ExpoPushToken> saved = tokenRepository.findAll();
-		send(saved, title, message, progress = new Progress(expoTokens(saved).size()));
+		send(saved, content(title, message), progress = new Progress(expoTokens(saved).size()));
 		return progress.total;
 	}
 
@@ -167,11 +187,19 @@ public class PushNotificationService {
 		return saved.stream().filter(token -> isExpoToken(token.getPushToken())).toList();
 	}
 
-	private CompletableFuture<Progress> send(List<ExpoPushToken> saved, String title, String message) {
-		return send(saved, title, message, new Progress(expoTokens(saved).size()));
+	/** What Expo gets for every phone, without the phone itself. */
+	private static Map<String, Object> content(String title, String message) {
+		// Android delays messages to a sleeping phone unless the priority is high, and only shows them on top of other
+		// apps in a channel of high importance. Every version of the app makes "default" with the highest one before it
+		// saves its token. Without a channel, Android uses its own, which stays silent in the list.
+		return new HashMap<>(Map.of("title", title, "body", message, "priority", "high", "channelId", CHANNEL));
 	}
 
-	private CompletableFuture<Progress> send(List<ExpoPushToken> saved, String title, String message, Progress counter) {
+	private CompletableFuture<Progress> send(List<ExpoPushToken> saved, Map<String, Object> content) {
+		return send(saved, content, new Progress(expoTokens(saved).size()));
+	}
+
+	private CompletableFuture<Progress> send(List<ExpoPushToken> saved, Map<String, Object> content, Progress counter) {
 		List<ExpoPushToken> tokens = expoTokens(saved);
 		List<CompletableFuture<Void>> groups = new ArrayList<>();
 		// Expo refuses a whole request when it holds tokens of more than one project.
@@ -179,7 +207,7 @@ public class PushNotificationService {
 				.collect(Collectors.groupingBy(token -> Objects.requireNonNullElse(token.getProjectId(), ""))).values()) {
 			for (int i = 0; i < project.size(); i += BATCH_SIZE) {
 				List<ExpoPushToken> batch = project.subList(i, Math.min(i + BATCH_SIZE, project.size()));
-				groups.add(CompletableFuture.runAsync(() -> sendGroup(batch, title, message, counter), senders));
+				groups.add(CompletableFuture.runAsync(() -> sendGroup(batch, content, counter), senders));
 			}
 		}
 		return CompletableFuture.allOf(groups.toArray(CompletableFuture[]::new)).thenApply(done -> {
@@ -188,11 +216,11 @@ public class PushNotificationService {
 		});
 	}
 
-	private void sendGroup(List<ExpoPushToken> batch, String title, String message, Progress counter) {
+	private void sendGroup(List<ExpoPushToken> batch, Map<String, Object> content, Progress counter) {
 		long start = System.nanoTime();
 		int sent = 0;
 		try {
-			sent = sendBatch(batch, title, message);
+			sent = sendBatch(batch, content);
 		} catch (IOException | RuntimeException e) {
 			logger.error("A group of {} push messages could not be sent", batch.size(), e);
 		}
@@ -215,13 +243,12 @@ public class PushNotificationService {
 		client.close();
 	}
 
-	private int sendBatch(List<ExpoPushToken> batch, String title, String message)
-			throws IOException {
-		// Android delays messages to a sleeping phone unless the priority is high, and only shows them on top of other
-		// apps in a channel of high importance. Every version of the app makes "default" with the highest one before it
-		// saves its token. Without a channel, Android uses its own, which stays silent in the list.
-		List<Map<String, String>> messages = batch.stream().map(token -> Map.of("to", token.getPushToken(), "title",
-				title, "body", message, "priority", "high", "channelId", CHANNEL)).toList();
+	private int sendBatch(List<ExpoPushToken> batch, Map<String, Object> content) throws IOException {
+		List<Map<String, Object>> messages = batch.stream().map(token -> {
+			Map<String, Object> message = new HashMap<>(content);
+			message.put("to", token.getPushToken());
+			return message;
+		}).toList();
 		HttpPost request = new HttpPost(expoUrl);
 		request.setHeader("Accept", "application/json");
 		if (!accessToken.isBlank()) {
