@@ -131,6 +131,24 @@ class BookingServiceTest {
 	}
 
 	@Test
+	void otherFitsBothGendersButASonIsNotFemale() {
+		User member = new User();
+		member.setUserId(20);
+		member.setFullName("Member").setEmail("member@example.com").setAge(35);
+		when(service.userRepository.findById(20)).thenReturn(Optional.of(member));
+		signIn(booker, "ROLE_MANAGER");
+		DependentDto friend = child(30);
+		friend.setRelation(Dependent.Relation.OTHER);
+		for (String gender : List.of("Male", "Female")) {
+			friend.setGender(gender);
+			assertNotNull(service.addBookingFor(new BookingRequest(20, 1L, true, List.of(friend), false)));
+		}
+		friend.setRelation(Dependent.Relation.SON);
+		assertThrows(UserIllegalArgumentException.class,
+				() -> service.addBookingFor(new BookingRequest(20, 1L, true, List.of(friend), false)));
+	}
+
+	@Test
 	void staffCannotBookTwiceOrForAnEventThatIsOver() {
 		when(service.userRepository.findById(7)).thenReturn(Optional.of(booker));
 		when(bookings.findByUserIdAndEventId(booker, event)).thenReturn(Optional.of(booking));

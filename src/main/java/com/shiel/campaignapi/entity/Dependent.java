@@ -41,7 +41,7 @@ public class Dependent implements Serializable, Attendee {
 	@Column(name = "gender", nullable = false)
 	private String gender;
 
-	@Column(name = "relation", nullable = false)
+	@Column(name = "relation", nullable = false, columnDefinition = "varchar(20)")
 	@Enumerated(EnumType.STRING)
 	private Relation relation;
 
@@ -211,7 +211,9 @@ public class Dependent implements Serializable, Attendee {
 
 
 	public enum Relation {
-		FATHER, MOTHER, WIFE, HUSBAND, DAUGHTER, SON, SISTER, BROTHER
+		FATHER, MOTHER, WIFE, HUSBAND, DAUGHTER, SON, SISTER, BROTHER,
+		/** Someone who is not a relative. Fits both genders and every age. */
+		OTHER
 	}
 
 	public Dependent() {

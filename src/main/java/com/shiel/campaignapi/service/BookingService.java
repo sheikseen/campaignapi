@@ -246,9 +246,9 @@ public class BookingService {
 					Relation relation = dependentDto.getRelation();
 
 					if ("Male".equalsIgnoreCase(gender)) {
-						if (!Set.of(Relation.SON, Relation.HUSBAND, Relation.BROTHER, Relation.FATHER)
+						if (!Set.of(Relation.SON, Relation.HUSBAND, Relation.BROTHER, Relation.FATHER, Relation.OTHER)
 								.contains(relation)) {
-							throw new UserIllegalArgumentException(" Allowed values are: Son, Husband, Brother, Father",
+							throw new UserIllegalArgumentException(" Allowed values are: Son, Husband, Brother, Father, Other",
 									"Invalid relation for male gender", 400);
 						}
 						if (relation == Relation.HUSBAND && hasHusband) {
@@ -268,9 +268,9 @@ public class BookingService {
 
 					} else if ("Female".equalsIgnoreCase(gender)) {
 
-						if (!Set.of(Relation.WIFE, Relation.MOTHER, Relation.DAUGHTER, Relation.SISTER)
+						if (!Set.of(Relation.WIFE, Relation.MOTHER, Relation.DAUGHTER, Relation.SISTER, Relation.OTHER)
 								.contains(relation)) {
-							throw new UserIllegalArgumentException(" Allowed values are: Wife, Mother, Daughter",
+							throw new UserIllegalArgumentException(" Allowed values are: Wife, Mother, Daughter, Sister, Other",
 									"Invalid relation for female gender", 400);
 						}
 						if (relation == Relation.WIFE && dependentDto.getAge() < 18) {
