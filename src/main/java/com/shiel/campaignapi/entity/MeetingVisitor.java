@@ -35,6 +35,27 @@ public class MeetingVisitor {
 	@Column(name = "keptapart", nullable = false)
 	private boolean keptApart;
 
+	/** The meeting where staff added them. Null on rows from before staff could say who is new. */
+	@Column(name = "addedat")
+	private Long addedAt;
+
+	/** Whether staff said that they were new at that meeting. Null when nobody said it. */
+	@Column(name = "newhere")
+	private Boolean newHere;
+
+	/** Null when it has to be worked out from the visits. */
+	public Boolean isNewAt(Long meetingId) {
+		return meetingId.equals(addedAt) ? newHere : null;
+	}
+
+	public void setAddedAt(Long addedAt) {
+		this.addedAt = addedAt;
+	}
+
+	public void setNewHere(Boolean newHere) {
+		this.newHere = newHere;
+	}
+
 	public void setDetails(String fullName, String phone, String gender, int age, String place) {
 		this.fullName = fullName;
 		this.phone = phone;

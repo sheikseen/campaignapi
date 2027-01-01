@@ -84,7 +84,7 @@ public class MeetingVisitService {
 						.map(user -> MeetingPersonDto.of(user, members.get(user.getUserId()))),
 				found.stream().map(visitor -> {
 					User account = visitor.isKeptApart() ? null : accounts.get(phoneEnd(visitor.getPhone()));
-					return MeetingPersonDto.of(visitor, visitors.get(visitor.getVisitorId()),
+					return MeetingPersonDto.of(visitor, visitor.isNewAt(meetingId), visitors.get(visitor.getVisitorId()),
 							account == null ? null : MemberDto.of(account));
 				})).toList();
 	}
@@ -98,9 +98,9 @@ public class MeetingVisitService {
 				root.get("phone"));
 		return Stream.concat(
 				adminService.findMembers(q).stream().map(m -> new MeetingPersonDto(m.userId(), null, m.fullName(),
-						m.phone(), m.place(), null, null, false, List.of(), null)),
+						m.phone(), m.place(), null, null, null, false, List.of(), null)),
 				visitorRepository.findAll(filter, PageRequest.of(0, 10, Sort.by("fullName"))).stream()
-						.map(visitor -> MeetingPersonDto.of(visitor, List.of(), null)))
+						.map(visitor -> MeetingPersonDto.of(visitor, null, List.of(), null)))
 				.toList();
 	}
 
@@ -149,6 +149,8 @@ public class MeetingVisitService {
 		MeetingVisitor visitor = new MeetingVisitor();
 		setDetails(visitor, request);
 		visitor.setKeptApart(request.sharesPhone());
+		visitor.setAddedAt(meetingId);
+		visitor.setNewHere(request.newHere());
 		visitor = visitorRepository.save(visitor);
 		visitRepository.save(new MeetingVisit(meetingId, request.date(), null, visitor.getVisitorId()));
 		countAgain(meetingId);
@@ -163,9 +165,12 @@ public class MeetingVisitService {
 			// Another phone can belong to another account.
 			visitor.setKeptApart(false);
 		}
+		if (request.newHere() != null) {
+			visitor.setNewHere(request.newHere());
+		}
 		setDetails(visitor, request);
 		visitorRepository.save(visitor);
-		// The gender decides which total they are in.
+		// The gender and the New mark decide which totals they are in.
 		countAgain(visitRepository.findByVisitorId(visitorId));
 		return visitor;
 	}
@@ -192,7 +197,7 @@ public class MeetingVisitService {
 			if (own.contains(List.<Object>of(visit.getMeetingId(), visit.getDate()))) {
 				visitRepository.delete(visit);
 			} else {
-				visit.moveTo(userId);
+				visit.moveTo(userId, visitor.isNewAt(visit.getMeetingId()));
 				visitRepository.save(visit);
 			}
 		}
@@ -246,9 +251,9 @@ public class MeetingVisitService {
 		Map<Integer, String> members = userRepository
 				.findAllById(datesBy(visits, MeetingVisit::getUserId).keySet()).stream()
 				.collect(Collectors.toMap(User::getUserId, User::getGender));
-		Map<Long, String> visitors = visitorRepository
+		Map<Long, MeetingVisitor> visitors = visitorRepository
 				.findAllById(datesBy(visits, MeetingVisit::getVisitorId).keySet()).stream()
-				.collect(Collectors.toMap(MeetingVisitor::getVisitorId, MeetingVisitor::getGender));
+				.collect(Collectors.toMap(MeetingVisitor::getVisitorId, Function.identity()));
 		Map<LocalDate, List<MeetingVisit>> byDate = visits.stream().collect(Collectors.groupingBy(MeetingVisit::getDate));
 		Map<LocalDate, MeetingAttendance> rows = attendanceRepository.findByMeetingId(meetingId).stream()
 				.collect(Collectors.toMap(MeetingAttendance::getDate, Function.identity()));
@@ -259,17 +264,22 @@ public class MeetingVisitService {
 		for (LocalDate date : dates) {
 			List<MeetingVisit> people = byDate.getOrDefault(date, List.of());
 			int men = (int) people.stream().filter(v -> "male".equalsIgnoreCase(
-					v.getUserId() != null ? members.get(v.getUserId()) : visitors.get(v.getVisitorId()))).count();
-			// Nobody is new on the first date with names, because who came before is not known.
-			boolean first = seen.isEmpty();
+					v.getUserId() != null ? members.get(v.getUserId()) : visitors.get(v.getVisitorId()).getGender())).count();
+			boolean firstDate = seen.isEmpty();
 			int newPeople = (int) people.stream()
-					.filter(v -> seen.add(v.getUserId() != null ? (Object) v.getUserId() : v.getVisitorId())).count();
+					.filter(v -> seen.add(v.getUserId() != null ? (Object) v.getUserId() : v.getVisitorId()))
+					.filter(v -> {
+						Boolean said = v.getUserId() != null ? v.getNewHere()
+								: visitors.get(v.getVisitorId()).isNewAt(meetingId);
+						// On the first date with names, who came before is only known when staff said it.
+						return said != null ? said : !firstDate;
+					}).count();
 
 			MeetingAttendance row = rows.getOrDefault(date, MeetingAttendance.byName(meetingId, date));
 			if (people.isEmpty() && row.getChildren() == 0) {
 				attendanceRepository.delete(row);
 			} else {
-				row.setCounts(men, people.size() - men, row.getChildren(), first ? 0 : newPeople);
+				row.setCounts(men, people.size() - men, row.getChildren(), newPeople);
 				attendanceRepository.save(row);
 			}
 		}

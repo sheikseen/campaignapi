@@ -33,6 +33,10 @@ public class MeetingVisit {
 	@Column(name = "visitorid")
 	private Long visitorId;
 
+	/** What staff said about a visitor, kept when the visit moves to an account. Null otherwise. */
+	@Column(name = "newhere")
+	private Boolean newHere;
+
 	protected MeetingVisit() {
 	}
 
@@ -43,13 +47,18 @@ public class MeetingVisit {
 		this.visitorId = visitorId;
 	}
 
-	public void moveTo(Integer memberId) {
+	public void moveTo(Integer memberId, Boolean newHere) {
+		this.newHere = newHere;
 		this.userId = memberId;
 		this.visitorId = null;
 	}
 
 	public boolean isOf(Integer otherUserId, Long otherVisitorId) {
 		return userId != null ? userId.equals(otherUserId) : visitorId.equals(otherVisitorId);
+	}
+
+	public Boolean getNewHere() {
+		return newHere;
 	}
 
 	public Long getMeetingId() {

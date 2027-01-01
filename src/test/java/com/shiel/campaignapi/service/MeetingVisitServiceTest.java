@@ -172,8 +172,35 @@ class MeetingVisitServiceTest {
 	@Test
 	void correctingTheGenderChangesTheTotals() {
 		Long id = service.addVisitor(1L, visitor(DEC, "9000555012", 30)).getVisitorId();
-		service.updateVisitor(id, new MeetingVisitorRequest(null, "Celin", "9000555012", "Male", 31, "Kalady", false));
+		service.updateVisitor(id, new MeetingVisitorRequest(null, "Celin", "9000555012", "Male", 31, "Kalady", null, false));
 		assertCounts(DEC, 1, 0, 0, 0);
+	}
+
+	@Test
+	void staffSayWhoIsNewAlsoOnTheFirstDate() {
+		Long id = service.addVisitor(1L, said(DEC, "9000555011", true)).getVisitorId();
+		service.addVisitor(1L, said(DEC, "9000555013", false));
+		assertCounts(DEC, 0, 2, 0, 1);
+
+		// An undo by accident does not lose it.
+		service.mark(1L, new MeetingVisitRequest(DEC, null, id, false));
+		assertCounts(DEC, 0, 1, 0, 0);
+		service.mark(1L, new MeetingVisitRequest(DEC, null, id, true));
+		assertCounts(DEC, 0, 2, 0, 1);
+
+		service.updateVisitor(id, said(null, "9000555011", false));
+		assertCounts(DEC, 0, 2, 0, 0);
+		service.updateVisitor(id, said(null, "9000555011", true));
+		service.join(id, 2);
+		assertCounts(DEC, 0, 2, 0, 1);
+
+		// Someone who came earlier after all is not new twice.
+		mark(NOV, 2, true);
+		assertCounts(DEC, 0, 2, 0, 0);
+	}
+
+	private static MeetingVisitorRequest said(LocalDate date, String phone, boolean newHere) {
+		return new MeetingVisitorRequest(date, "Susy", phone, "Female", 40, "Kalady", newHere, false);
 	}
 
 	private boolean mark(LocalDate date, int userId, boolean came) {
@@ -181,7 +208,7 @@ class MeetingVisitServiceTest {
 	}
 
 	private static MeetingVisitorRequest visitor(LocalDate date, String phone, int age) {
-		return new MeetingVisitorRequest(date, "Celine", phone, "Female", age, "Kalady", false);
+		return new MeetingVisitorRequest(date, "Celine", phone, "Female", age, "Kalady", null, false);
 	}
 
 	private void user(int id, String gender, String phone) {
