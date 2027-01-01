@@ -98,6 +98,9 @@ public class UserController {
 		String oldRoles = userRepository.findById(userId).map(UserController::roleNames).orElse("");
 		 User updatedUser = userService.updateUser(userDto);
 		String newRoles = roleNames(updatedUser);
+		if (userDto.getPassword() != null && !userId.equals(loggedInUser.getUserId())) {
+			activityLog.record(Action.USER_PASSWORD_RESET, userId, updatedUser.getFullName());
+		}
 		if (oldRoles.equals(newRoles)) {
 			activityLog.record(Action.USER_UPDATED, userId, updatedUser.getFullName());
 		} else {

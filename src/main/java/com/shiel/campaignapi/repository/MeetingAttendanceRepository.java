@@ -14,5 +14,7 @@ public interface MeetingAttendanceRepository extends JpaRepository<MeetingAttend
 
 	Optional<MeetingAttendance> findByMeetingIdAndDate(Long meetingId, LocalDate date);
 
+	List<MeetingAttendance> findByMeetingId(Long meetingId);
+
 	void deleteByMeetingId(Long meetingId);
 }

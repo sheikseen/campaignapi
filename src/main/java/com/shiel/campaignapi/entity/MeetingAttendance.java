@@ -38,7 +38,21 @@ public class MeetingAttendance {
 	@Column(name = "newpeople", nullable = false)
 	private int newPeople;
 
+	/** The totals come from names. Null on counts from before names were kept. */
+	@Column(name = "named")
+	private Boolean named;
+
 	protected MeetingAttendance() {
+	}
+
+	public static MeetingAttendance byName(Long meetingId, LocalDate date) {
+		MeetingAttendance attendance = new MeetingAttendance(meetingId, date);
+		attendance.named = true;
+		return attendance;
+	}
+
+	public boolean isNamed() {
+		return Boolean.TRUE.equals(named);
 	}
 
 	public MeetingAttendance(Long meetingId, LocalDate date) {

@@ -60,12 +60,16 @@ public class SecurityConfiguration {
 				.hasAnyRole("ADMIN", "MANAGER", "STAFF")
 				.requestMatchers(HttpMethod.POST, "/admin/bookings")
 				.hasAnyRole("ADMIN", "MANAGER", "STAFF")
-				// Managers run events, bookings, videos, articles, prayer requests and questions. Deleting events, users,
+				// Managers run events, bookings, videos, articles, prayer requests and questions, and mark who came to a
+				// meeting. Deleting a date of attendance, changing meetings, deleting events, users,
 				// roles and the rest stay with admins.
 				.requestMatchers("/events/add", "/events/update/*", "/booking/all", "/booking/event/{eventId}",
 						"/booking/event/*/attendance", "/booking/update/*", "/booking/restore/*",
 						"/booking/download/{eventId}", "/booking/download-pdf", "/admin/events/**", "/admin/bookings/**",
 						"/admin/images", "/admin/videos/**", "/admin/video-playlists/**", "/admin/youtube-channels/**",
+						"/admin/meetings/attendance", "/admin/meetings/people", "/admin/meetings/*/people",
+						"/admin/meetings/*/visits", "/admin/meetings/*/children", "/admin/meetings/*/visitors",
+						"/admin/meetings/visitors/*", "/admin/meetings/visitors/*/join", "/admin/meetings/visitors/*/apart",
 						"/admin/articles/**", "/admin/prayer-requests/**", "/admin/questions/**", "/admin/waiting")
 				.hasAnyRole("ADMIN", "MANAGER")
 				.requestMatchers("/events/delete/*", "/books/add", "/books/update/*", "/books/delete/*", "/meetings/add",

@@ -17,10 +17,14 @@ import com.shiel.campaignapi.service.AuthenticationService;
 import com.shiel.campaignapi.service.EventReminderService;
 import com.shiel.campaignapi.dto.FollowUpDto;
 import com.shiel.campaignapi.dto.FollowUpRequest;
-import com.shiel.campaignapi.dto.MeetingAttendanceRequest;
+import com.shiel.campaignapi.dto.MeetingChildrenRequest;
+import com.shiel.campaignapi.dto.MeetingPersonDto;
+import com.shiel.campaignapi.dto.MeetingVisitRequest;
+import com.shiel.campaignapi.dto.MeetingVisitorRequest;
 import com.shiel.campaignapi.dto.MeetingDto;
 import com.shiel.campaignapi.entity.FollowUp;
 import com.shiel.campaignapi.entity.MeetingAttendance;
+import com.shiel.campaignapi.entity.MeetingVisitor;
 import com.shiel.campaignapi.service.FollowUpService;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -54,6 +58,7 @@ import com.shiel.campaignapi.entity.User;
 import com.shiel.campaignapi.service.AdminService;
 import com.shiel.campaignapi.service.BookingService;
 import com.shiel.campaignapi.service.MeetingService;
+import com.shiel.campaignapi.service.MeetingVisitService;
 
 /** For the dashboard only. SecurityConfiguration opens events, bookings and images to managers; the rest is for admins. */
 @RestController
@@ -63,6 +68,7 @@ public class AdminController {
 	private final BookingService bookingService;
 	private final ZoomMeetingService zoomMeetingService;
 	private final MeetingService meetingService;
+	private final MeetingVisitService meetingVisitService;
 	private final ImageService imageService;
 	private final ActivityLogService activityLog;
 	private final AuthenticationService authenticationService;
@@ -72,7 +78,9 @@ public class AdminController {
 	public AdminController(AdminService adminService, BookingService bookingService,
 			ZoomMeetingService zoomMeetingService, MeetingService meetingService, ImageService imageService,
 			ActivityLogService activityLog, AuthenticationService authenticationService,
-			EventReminderService eventReminderService, FollowUpService followUpService) {
+			EventReminderService eventReminderService, FollowUpService followUpService,
+			MeetingVisitService meetingVisitService) {
+		this.meetingVisitService = meetingVisitService;
 		this.followUpService = followUpService;
 		this.eventReminderService = eventReminderService;
 		this.authenticationService = authenticationService;
@@ -212,28 +220,78 @@ public class AdminController {
 	/** Of all meetings, oldest first. */
 	@GetMapping("/meetings/attendance")
 	public List<MeetingAttendance> getMeetingAttendance() {
-		return meetingService.findAttendance();
+		return meetingVisitService.findAttendance();
 	}
 
-	@PostMapping("/meetings/{meetingId}/attendance")
-	public MeetingAttendance saveMeetingAttendance(@PathVariable Long meetingId,
-			@RequestBody MeetingAttendanceRequest request) {
-		MeetingAttendance attendance = meetingService.saveAttendance(meetingId, request);
-		activityLog.record(Action.MEETING_ATTENDANCE_SAVED, meetingId, describe(attendance));
-		return attendance;
+	@GetMapping("/meetings/{meetingId}/people")
+	public List<MeetingPersonDto> getMeetingPeople(@PathVariable Long meetingId) {
+		return meetingVisitService.findPeople(meetingId);
 	}
 
+	/** Members, and people without an account who came to any meeting. */
+	@GetMapping("/meetings/people")
+	public List<MeetingPersonDto> findMeetingPeople(@RequestParam String q) {
+		return meetingVisitService.search(q);
+	}
+
+	/** Only the first mark of a date is logged, not every tap. Never an empty answer, which the dashboard reads as a failure. */
+	@PostMapping("/meetings/{meetingId}/visits")
+	public Map<String, Object> markVisit(@PathVariable Long meetingId, @RequestBody MeetingVisitRequest request) {
+		if (meetingVisitService.mark(meetingId, request)) {
+			activityLog.record(Action.MEETING_ATTENDANCE_SAVED, meetingId, describe(meetingId, request.date()));
+		}
+		return Map.of("came", request.came());
+	}
+
+	@PostMapping("/meetings/{meetingId}/children")
+	public Map<String, Object> setMeetingChildren(@PathVariable Long meetingId, @RequestBody MeetingChildrenRequest request) {
+		if (meetingVisitService.setChildren(meetingId, request)) {
+			activityLog.record(Action.MEETING_ATTENDANCE_SAVED, meetingId, describe(meetingId, request.date()));
+		}
+		return Map.of("children", request.children());
+	}
+
+	@PostMapping("/meetings/{meetingId}/visitors")
+	public Map<String, Object> addMeetingVisitor(@PathVariable Long meetingId, @RequestBody MeetingVisitorRequest request) {
+		MeetingVisitor visitor = meetingVisitService.addVisitor(meetingId, request);
+		activityLog.record(Action.MEETING_PERSON_ADDED, meetingId,
+				visitor.getFullName() + ", " + describe(meetingId, request.date()));
+		return Map.of("visitorId", visitor.getVisitorId());
+	}
+
+	@PostMapping("/meetings/visitors/{visitorId}")
+	public Map<String, Object> updateMeetingVisitor(@PathVariable Long visitorId, @RequestBody MeetingVisitorRequest request) {
+		MeetingVisitor visitor = meetingVisitService.updateVisitor(visitorId, request);
+		activityLog.record(Action.MEETING_PERSON_UPDATED, visitorId, visitor.getFullName());
+		return Map.of("visitorId", visitorId);
+	}
+
+	@PostMapping("/meetings/visitors/{visitorId}/join")
+	public Map<String, Object> joinMeetingVisitor(@PathVariable Long visitorId, @RequestParam Integer userId) {
+		User member = meetingVisitService.join(visitorId, userId);
+		activityLog.record(Action.MEETING_PERSON_JOINED, userId, member.getFullName());
+		return Map.of("userId", userId);
+	}
+
+	@PostMapping("/meetings/visitors/{visitorId}/apart")
+	public Map<String, Object> keepMeetingVisitorApart(@PathVariable Long visitorId) {
+		meetingVisitService.keepApart(visitorId);
+		return Map.of("visitorId", visitorId);
+	}
+
+	/** Admins only, see SecurityConfiguration. */
 	@DeleteMapping("/meetings/attendance/{attendanceId}")
 	public MeetingAttendance deleteMeetingAttendance(@PathVariable Long attendanceId) {
-		MeetingAttendance attendance = meetingService.deleteAttendance(attendanceId);
-		activityLog.record(Action.MEETING_ATTENDANCE_DELETED, attendance.getMeetingId(), describe(attendance));
+		MeetingAttendance attendance = meetingVisitService.deleteDate(attendanceId);
+		activityLog.record(Action.MEETING_ATTENDANCE_DELETED, attendance.getMeetingId(),
+				describe(attendance.getMeetingId(), attendance.getDate()) + ", "
+						+ (attendance.getMen() + attendance.getWomen() + attendance.getChildren()) + " people");
 		return attendance;
 	}
 
-	private String describe(MeetingAttendance attendance) {
-		MeetingDto meeting = meetingService.findMeetingById(attendance.getMeetingId().toString());
-		return (meeting == null ? "" : meeting.getTitle().trim() + ", ") + attendance.getDate() + ", "
-				+ (attendance.getMen() + attendance.getWomen() + attendance.getChildren()) + " people";
+	private String describe(Long meetingId, LocalDate date) {
+		MeetingDto meeting = meetingService.findMeetingById(meetingId.toString());
+		return (meeting == null ? "" : meeting.getTitle().trim() + ", ") + date;
 	}
 
 	/** Members who have not booked for some months. */
