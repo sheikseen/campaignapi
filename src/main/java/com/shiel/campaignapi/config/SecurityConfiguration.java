@@ -54,22 +54,24 @@ public class SecurityConfiguration {
 						"/videos/playlists", "/articles", "/articles/*",
 						"/prayer-requests", "/questions")
 				.permitAll()
-				// Staff check people in at a camp and book for people who come without a booking, and nothing else.
+				// Staff check people in at a camp, book for people who come without a booking, and mark who came to a
+				// meeting, and nothing else.
 				.requestMatchers("/booking/*/check-in", "/booking/*/undo-check-in", "/booking/*/payment",
-						"/admin/events/*/attendance-report", "/admin/bookings/members")
+						"/admin/events/*/attendance-report", "/admin/bookings/members",
+						"/admin/meetings/attendance", "/admin/meetings/people", "/admin/meetings/*/people",
+						"/admin/meetings/*/visits", "/admin/meetings/*/children", "/admin/meetings/*/visitors",
+						"/admin/meetings/visitors/*")
 				.hasAnyRole("ADMIN", "MANAGER", "STAFF")
 				.requestMatchers(HttpMethod.POST, "/admin/bookings")
 				.hasAnyRole("ADMIN", "MANAGER", "STAFF")
-				// Managers run events, bookings, videos, articles, prayer requests and questions, and mark who came to a
-				// meeting. Deleting a date of attendance, changing meetings, deleting events, users,
+				// Managers run events, bookings, videos, articles, prayer requests and questions, and join the people
+				// of a meeting to their accounts. Deleting a date of attendance, changing meetings, deleting events, users,
 				// roles and the rest stay with admins.
 				.requestMatchers("/events/add", "/events/update/*", "/booking/all", "/booking/event/{eventId}",
 						"/booking/event/*/attendance", "/booking/update/*", "/booking/restore/*",
 						"/booking/download/{eventId}", "/booking/download-pdf", "/admin/events/**", "/admin/bookings/**",
 						"/admin/images", "/admin/videos/**", "/admin/video-playlists/**", "/admin/youtube-channels/**",
-						"/admin/meetings/attendance", "/admin/meetings/people", "/admin/meetings/*/people",
-						"/admin/meetings/*/visits", "/admin/meetings/*/children", "/admin/meetings/*/visitors",
-						"/admin/meetings/visitors/*", "/admin/meetings/visitors/*/join", "/admin/meetings/visitors/*/apart",
+						"/admin/meetings/visitors/*/join", "/admin/meetings/visitors/*/apart",
 						"/admin/articles/**", "/admin/prayer-requests/**", "/admin/questions/**", "/admin/waiting")
 				.hasAnyRole("ADMIN", "MANAGER")
 				.requestMatchers("/events/delete/*", "/books/add", "/books/update/*", "/books/delete/*", "/meetings/add",
